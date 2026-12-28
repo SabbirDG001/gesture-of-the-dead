@@ -1,6 +1,7 @@
 import * as THREE from 'three';
-import { projectilePos, type Game, type Hit } from '../game/game';
-import { Actor, hatchet } from './actors';
+import { projectilePos, type Enemy, type Game, type Hit } from '../game/game';
+import { Actor, hatchet, prepareModels } from './actors';
+import { Blobs } from './contact';
 import { buildWorld, type World } from './world';
 
 const EYE = 1.6;
@@ -20,6 +21,8 @@ export class Stage {
   private ray = new THREE.Raycaster();
   private time = 0;
   private shake = 0;
+  private blobs = new Blobs();
+  private warmup = new THREE.Group();
   private grit: THREE.InstancedMesh;
   private bits = Array.from({ length: GRIT }, () => ({ p: new THREE.Vector3(0, -9, 0), v: new THREE.Vector3(), life: 0, size: 1 }));
   private nextBit = 0;
@@ -45,7 +48,8 @@ export class Stage {
     this.grit = new THREE.InstancedMesh(new THREE.TetrahedronGeometry(0.05), new THREE.MeshStandardMaterial({ roughness: 0.5 }), GRIT);
     this.grit.frustumCulled = false;
     for (let i = 0; i < GRIT; i++) this.grit.setColorAt(i, new THREE.Color(0x4a7a22));
-    this.scene.add(this.grit);
+    this.scene.add(this.grit, this.blobs.mesh);
+    prepareModels();
     const fit = () => {
       this.renderer.setSize(innerWidth, innerHeight, false);
       this.camera.aspect = innerWidth / innerHeight;
@@ -53,6 +57,12 @@ export class Stage {
     };
     addEventListener('resize', fit);
     fit();
+    // Draw one of each figure below the floor in the first frame, so their shaders are ready before the first enemy.
+    for (const type of ['boss', 'thrower', 'civilian'] as const) this.warmup.add(new Actor({ id: 0, type } as Enemy).root);
+    this.warmup.add(hatchet(0, 0));
+    this.warmup.position.y = -40;
+    this.warmup.traverse(o => { o.frustumCulled = false; });
+    this.scene.add(this.warmup);
   }
 
   private setRay(x: number, y: number) { this.ray.setFromCamera(new THREE.Vector2(x * 2 - 1, 1 - y * 2), this.camera); }
@@ -142,6 +152,7 @@ export class Stage {
       if (!game.enemies.includes(a.e)) { a.dispose(); this.actors.delete(id); }
       else a.update(dt, time, this.camera.position);
     }
+    this.blobs.update(game.enemies);
     for (const p of game.projectiles) {
       let o = this.thrown.get(p.id);
       if (!o) {
@@ -176,5 +187,6 @@ export class Stage {
     });
     this.grit.instanceMatrix.needsUpdate = true;
     this.renderer.render(this.scene, this.camera);
+    this.warmup.removeFromParent();
   }
 }

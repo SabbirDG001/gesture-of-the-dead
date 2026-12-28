@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { DOOR_HALF, ZONES } from '../game/level';
+import { buildContact } from './contact';
 import { buildProps } from './props';
 import { mapByPosition, raggedEdges, surface } from './surfaces';
 import { earth, rnd, wallpaper } from './textures';
@@ -184,8 +185,9 @@ export function buildWorld(): World {
   for (let i = 0; i < 6; i++) box(0.09, 3.9, 0.08, DARK, 0, 5.8, -91.64).rotation.z = (i * Math.PI) / 6;
   const rim = add(new THREE.TorusGeometry(1.95, 0.14, 6, 24), GRAVE, 0, 5.8, -91.64);
   rim.castShadow = false;
-  const yard = buildProps();
-  return { group: mergeStatic(group).add(yard), candles, yard };
+  const yard = buildProps(), contact = buildContact();
+  yard.add(contact.yard);
+  return { group: mergeStatic(group).add(yard, contact.indoors), candles, yard };
 }
 
 /** Hundreds of small boxes become one draw per material. */
