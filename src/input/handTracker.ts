@@ -1,5 +1,5 @@
-import { FilesetResolver, HandLandmarker } from '@mediapipe/tasks-vision';
 import { toSample, type P3 } from './handPose';
+import type { FromWorker, ToWorker } from './handWorker';
 import type { HandSample } from './recoil';
 
 export type OnHand = (sample: HandSample | null, points: P3[] | null, t: number) => void;
@@ -17,31 +17,25 @@ export function cameraError(e: unknown): string {
 
 /** Webcam in, hand samples out. Frames never leave the browser. */
 export class HandTracker {
-  private marker: HandLandmarker | null = null;
+  private worker: Promise<Worker> | null = null;
   private stream: MediaStream | null = null;
+  private busy = false;
   private lastT = 0;
 
   constructor(private video: HTMLVideoElement, private onHand: OnHand) {}
 
   async start() {
-    if (this.stream?.active && this.marker) return;
+    if (this.stream?.active) return;
     // Ask for the camera first: a refusal should not cost a 20 MB download.
-    this.stream = await navigator.mediaDevices.getUserMedia({
+    const stream = (this.stream = await navigator.mediaDevices.getUserMedia({
       audio: false, video: { width: { ideal: 640 }, height: { ideal: 480 }, frameRate: { ideal: 60, min: 15 }, facingMode: 'user' },
-    });
-    this.video.srcObject = this.stream;
+    }));
+    this.video.srcObject = stream;
     await this.video.play();
-    if (!this.marker) {
-      const files = await FilesetResolver.forVisionTasks(asset('wasm'));
-      const make = (delegate: 'GPU' | 'CPU') => HandLandmarker.createFromOptions(files, {
-        baseOptions: { modelAssetPath: asset('models/hand_landmarker.task'), delegate },
-        runningMode: 'VIDEO', numHands: 1,
-        // Low tracking threshold: a kick blurs the hand, and losing it there loses the shot.
-        minHandDetectionConfidence: 0.5, minHandPresenceConfidence: 0.4, minTrackingConfidence: 0.35,
-      });
-      this.marker = await make('GPU').catch(() => make('CPU'));
-    }
-    this.next();
+    this.worker ??= this.load();
+    const worker = await this.worker.catch(e => { this.worker = null; throw e; });
+    this.busy = false;
+    this.next(worker, stream);
   }
 
   stop() {
@@ -50,15 +44,35 @@ export class HandTracker {
     this.video.srcObject = null;
   }
 
-  private next() {
-    this.video.requestVideoFrameCallback(() => {
-      if (!this.marker || !this.stream?.active) return;
-      const t = Math.max(this.lastT + 1, performance.now());
-      this.lastT = t;
-      const r = this.marker.detectForVideo(this.video, t);
-      const pts = r.landmarks[0] ?? null;
-      this.onHand(pts ? toSample(pts, r.worldLandmarks[0], t) : null, pts, t);
-      this.next();
+  private load() {
+    return new Promise<Worker>((resolve, reject) => {
+      const w = new Worker(new URL('./handWorker.ts', import.meta.url), { type: 'module' });
+      w.onerror = e => reject(new Error(e.message || 'Hand tracking worker failed to load'));
+      w.onmessage = (e: MessageEvent<FromWorker>) => {
+        const m = e.data;
+        if ('ready' in m) resolve(w);
+        else if ('error' in m) { w.terminate(); reject(new Error(m.error)); }
+        else {
+          this.busy = false;
+          if (this.stream) this.onHand(m.image && m.world ? toSample(m.image, m.world, m.t) : null, m.image, m.t);
+        }
+      };
+      w.postMessage({ wasm: asset('wasm'), model: asset('models/hand_landmarker.task') } satisfies ToWorker);
+    });
+  }
+
+  /** Sends the newest camera frame whenever the worker is free, so results never queue up. */
+  private next(worker: Worker, stream: MediaStream) {
+    this.video.requestVideoFrameCallback(async () => {
+      if (this.stream !== stream) return;
+      this.next(worker, stream);
+      if (this.busy) return;
+      this.busy = true;
+      const t = (this.lastT = Math.max(this.lastT + 1, performance.now()));
+      try {
+        const frame = await createImageBitmap(this.video);
+        worker.postMessage({ frame, t } satisfies ToWorker, [frame]);
+      } catch { this.busy = false; } // the camera went away mid-frame
     });
   }
 }

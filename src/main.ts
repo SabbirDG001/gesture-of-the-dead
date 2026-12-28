@@ -30,6 +30,7 @@ let weight = 1; // trigger setting, multiplies the calibrated angle
 let endAt = 0;
 let paused = false; // a game is waiting behind the current screen
 let aim = { x: 0.5, y: 0.5 };
+let drawn = { ...aim }; // what is on screen; glides between camera frames, while shots use the exact aim
 
 // ---------- screens ----------
 const screen = $('screen');
@@ -309,8 +310,10 @@ function frame(now: number) {
   }
   const idle = mode === 'menu' || mode === 'loading' || mode === 'center' || mode === 'kicks';
   $('cross').hidden = idle && !(hand && mode === 'menu') || (!hand && mode !== 'play');
-  $('cross').style.transform = `translate(${aim.x * innerWidth}px, ${aim.y * innerHeight}px)`;
-  stage.aim = idle && !hand ? { x: 0.62 + Math.sin(now / 2600) * 0.16, y: 0.5 } : aim;
+  const k = hand ? 1 - Math.exp(-dt * 28) : 1;
+  drawn = { x: drawn.x + (aim.x - drawn.x) * k, y: drawn.y + (aim.y - drawn.y) * k };
+  $('cross').style.transform = `translate(${drawn.x * innerWidth}px, ${drawn.y * innerHeight}px)`;
+  stage.aim = idle && !hand ? { x: 0.62 + Math.sin(now / 2600) * 0.16, y: 0.5 } : drawn;
   stage.render(game, mode === 'pause' ? 0 : dt);
   requestAnimationFrame(frame);
 }

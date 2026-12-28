@@ -2,4 +2,4 @@
 import { cpSync, mkdirSync } from 'node:fs';
 mkdirSync('public/wasm', { recursive: true });
 for (const ext of ['js', 'wasm'])
-  cpSync(`node_modules/@mediapipe/tasks-vision/wasm/vision_wasm_internal.${ext}`, `public/wasm/vision_wasm_internal.${ext}`);
+  cpSync(`node_modules/@mediapipe/tasks-vision/wasm/vision_wasm_module_internal.${ext}`, `public/wasm/vision_wasm_module_internal.${ext}`);
