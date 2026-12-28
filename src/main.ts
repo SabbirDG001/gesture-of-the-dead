@@ -300,7 +300,7 @@ function react() {
 
 let last = performance.now();
 function frame(now: number) {
-  const dt = Math.min(0.1, (now - last) / 1000);
+  const gap = now - last, dt = Math.min(0.1, gap / 1000);
   last = now;
   if (mode === 'play') {
     game.update(dt);
@@ -314,6 +314,7 @@ function frame(now: number) {
   drawn = { x: drawn.x + (aim.x - drawn.x) * k, y: drawn.y + (aim.y - drawn.y) * k };
   $('cross').style.transform = `translate(${drawn.x * innerWidth}px, ${drawn.y * innerHeight}px)`;
   stage.aim = idle && !hand ? { x: 0.62 + Math.sin(now / 2600) * 0.16, y: 0.5 } : drawn;
+  stage.pace(mode === 'play' ? gap : null);
   stage.render(game, mode === 'pause' ? 0 : dt);
   requestAnimationFrame(frame);
 }

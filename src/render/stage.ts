@@ -3,6 +3,7 @@ import { projectilePos, type Enemy, type Game, type Hit } from '../game/game';
 import { Actor, hatchet, prepareModels } from './actors';
 import { Atmosphere } from './atmosphere';
 import { Blobs } from './contact';
+import { Quality } from './quality';
 import { buildWorld, type World } from './world';
 
 const EYE = 1.6;
@@ -28,12 +29,12 @@ export class Stage {
   private grit: THREE.InstancedMesh;
   private bits = Array.from({ length: GRIT }, () => ({ p: new THREE.Vector3(0, -9, 0), v: new THREE.Vector3(), life: 0, size: 1 }));
   private nextBit = 0;
+  private quality = new Quality();
   /** Screen point the flashlight follows. */
   aim = { x: 0.5, y: 0.5 };
 
   constructor(canvas: HTMLCanvasElement) {
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
-    this.renderer.setPixelRatio(Math.min(devicePixelRatio, 1.5));
     this.renderer.shadowMap.enabled = true;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
     this.renderer.toneMappingExposure = 1.5;
@@ -53,6 +54,7 @@ export class Stage {
     this.scene.add(this.grit, this.blobs.mesh);
     prepareModels();
     const fit = () => {
+      this.sharpen();
       this.renderer.setSize(innerWidth, innerHeight, false);
       this.camera.aspect = innerWidth / innerHeight;
       this.camera.updateProjectionMatrix();
@@ -65,6 +67,14 @@ export class Stage {
     this.warmup.position.y = -40;
     this.warmup.traverse(o => { o.frustumCulled = false; });
     this.scene.add(this.warmup);
+  }
+
+  private sharpen() { this.renderer.setPixelRatio(Math.min(devicePixelRatio, 1.5) * this.quality.scale); }
+
+  /** Give it the time between frames while playing, or null when not. Call before `render`, which redraws the resized picture. */
+  pace(ms: number | null) {
+    if (ms === null) this.quality.rest();
+    else if (this.quality.frame(ms) !== null) this.sharpen();
   }
 
   private setRay(x: number, y: number) { this.ray.setFromCamera(new THREE.Vector2(x * 2 - 1, 1 - y * 2), this.camera); }

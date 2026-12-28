@@ -7,7 +7,7 @@ Limits: 150 draw calls with 4 enemies, 4 ms of added GPU time, 2 MB of added dow
    shadows under figures, a cold rim light, enemy parts merged per joint, shaders warmed up on the title screen.
 2. **Glow and air (done).** Additive halo sprites on candles, windows and eyes, dust in the flashlight
    beam, low ground mist, a gradient night sky with a moon. No full-screen passes.
-3. **Adaptive resolution.** Lower the pixel ratio in small steps when frames run slow, raise it again when they recover.
+3. **Adaptive resolution (done).** Lower the pixel ratio in small steps when frames run slow, raise it again when they recover.
 4. **Plain surfaces.** Baked detail for gravestones, wallpaper, grass and cloth. Figures stay flat shaded.
 5. **Finish.** Color grading inside the existing tone mapping step, bullet-hole decals, gentle tree
    sway (off with reduced motion).
