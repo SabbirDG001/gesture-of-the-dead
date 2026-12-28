@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import type { Halos } from './atmosphere';
 import type { Enemy } from '../game/game';
 
 const std = (color: number, o: THREE.MeshStandardMaterialParameters = {}) =>
@@ -154,6 +155,8 @@ export function prepareModels() {
   model('boss', 0);
 }
 
+const AT = new THREE.Vector3();
+
 export class Actor {
   readonly root = new THREE.Group();
   private body: THREE.Group;
@@ -188,6 +191,18 @@ export class Actor {
   }
 
   hit() { this.flash = 1; }
+
+  /** Adds the shine of the eyes (and the boss's lantern head). It turns red and larger as a blow comes. */
+  shine(halos: Halos) {
+    const { e } = this;
+    if (e.type === 'civilian' || !this.head.visible) return;
+    const boss = e.type === 'boss', angry = e.state === 'windup', k = e.state === 'dying' ? Math.max(0, 1 - e.t / 0.6) : 1;
+    if (!k) return;
+    this.root.updateWorldMatrix(false, true);
+    const size = (angry ? 0.36 : 0.19) * (boss ? 1.8 : 1);
+    for (const s of [-1, 1]) halos.add(this.head.localToWorld(AT.set(s * 0.058, 0.15, 0.17)), size, size, angry ? 0xe02a10 : 0x8c5e18, 0, k);
+    if (boss) halos.add(this.head.localToWorld(AT.set(0, 0.13, 0)), 1.7, 1.7, 0x8a4214, 1, k);
+  }
 
   update(dt: number, time: number, cam: THREE.Vector3) {
     const { e } = this, t = time + this.phase, s = Math.sin;

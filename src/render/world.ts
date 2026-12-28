@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { DOOR_HALF, ZONES } from '../game/level';
+import type { Glow } from './atmosphere';
 import { buildContact } from './contact';
 import { buildProps } from './props';
 import { mapByPosition, raggedEdges, surface } from './surfaces';
@@ -12,12 +13,14 @@ const WOOD = surface('oak', 2.4, 0x74685a), DARK = mat(0x17110d), IRON = surface
 const FLAME = new THREE.MeshBasicMaterial({ color: 0xffb14a });
 const MOONGLASS = new THREE.MeshBasicMaterial({ color: 0x4d7f8f });
 
-export interface World { group: THREE.Group; candles: THREE.Vector3[]; yard: THREE.Group }
+export interface World { group: THREE.Group; candles: THREE.Vector3[]; glows: Glow[]; yard: THREE.Group }
 
 /** Builds the grounds and the mansion. Furniture stays near the walls, clear of every fight. */
 export function buildWorld(): World {
   const group = new THREE.Group();
-  const candles: THREE.Vector3[] = [];
+  const candles: THREE.Vector3[] = [], glows: Glow[] = [];
+  const glow = (x: number, y: number, z: number, w: number, h: number, color: number, flicker = 0) =>
+    glows.push({ at: new THREE.Vector3(x, y, z), w, h, color, flicker });
   const add = (geo: THREE.BufferGeometry, m: THREE.Material | THREE.Material[], x: number, y: number, z: number, ry = 0) => {
     const o = new THREE.Mesh(geo, m);
     o.position.set(x, y, z);
@@ -32,6 +35,7 @@ export function buildWorld(): World {
     add(new THREE.CylinderGeometry(0.04, 0.05, 0.2, 6), mat(0xd8cba8), x, y, z);
     add(new THREE.ConeGeometry(0.035, 0.13, 5), FLAME, x, y + 0.17, z).castShadow = false;
     candles.push(new THREE.Vector3(x, y + 0.3, z));
+    glow(x, y + 0.18, z, 1, 1, 0xb8662a, 1);
   };
   const sconce = (x: number, y: number, z: number, side: number) => {
     box(0.25, 0.06, 0.12, IRON, x - side * 0.14, y - 0.12, z);
@@ -40,6 +44,7 @@ export function buildWorld(): World {
   const window_ = (x: number, z: number, w: number, h: number, y: number) => {
     const g = add(new THREE.PlaneGeometry(w, h), MOONGLASS, x, y, z, x < 0 ? Math.PI / 2 : -Math.PI / 2);
     g.castShadow = false;
+    glow(x, y, z, w * 2.4, h * 1.7, 0x1c3a46);
     const s = Math.sign(x);
     for (const k of [-1, 0, 1]) box(0.08, h, 0.07, DARK, x - s * 0.04, y, z + (k * w) / 2);
     for (const k of [-0.5, 0, 0.5]) box(0.08, 0.07, w, DARK, x - s * 0.04, y + k * h, z);
@@ -108,6 +113,7 @@ export function buildWorld(): World {
       const lit = (x > 6) === (y > 4);
       const g = add(new THREE.PlaneGeometry(1.4, 2.4), lit ? new THREE.MeshBasicMaterial({ color: 0xb8702a }) : DARK, s * x, y, 0.13);
       g.castShadow = false;
+      if (lit) glow(s * x, y, 0.2, 4.6, 5.6, 0x6e3c14);
       box(0.1, 2.4, 0.08, DARK, s * x, y, 0.16);
       box(1.4, 0.1, 0.08, DARK, s * x, y, 0.16);
     }
@@ -117,8 +123,6 @@ export function buildWorld(): World {
   box(5.4, 0.4, 1.6, PIER, 0, 4.6, 0.5);
   const roof = add(new THREE.ConeGeometry(12, 6, 4), DARK, 0, 14, -5, Math.PI / 4);
   roof.scale.set(1.3, 1, 0.8);
-  const moon = add(new THREE.CircleGeometry(5, 32), new THREE.MeshBasicMaterial({ color: 0xd9e6dc, fog: false }), -26, 32, -60);
-  moon.castShadow = false;
   for (const s of [-1, 1]) for (let z = 1; z < 20; z += 0.6) box(0.05, 2.2, 0.05, IRON, s * 12, 1.1, z);
 
   // Foyer: staircases along the walls, chandelier
@@ -127,7 +131,11 @@ export function buildWorld(): World {
     const ring = add(new THREE.TorusGeometry(r, 0.05, 5, 12), IRON, x, y, z);
     ring.rotation.x = Math.PI / 2;
     box(0.04, 3, 0.04, IRON, x, y + 1.5, z);
-    for (let i = 0; i < 6; i++) add(new THREE.ConeGeometry(0.05, 0.2, 5), FLAME, x + Math.cos(i * 1.047) * r, y + 0.15, z + Math.sin(i * 1.047) * r);
+    for (let i = 0; i < 6; i++) {
+      const fx = x + Math.cos(i * 1.047) * r, fz = z + Math.sin(i * 1.047) * r;
+      add(new THREE.ConeGeometry(0.05, 0.2, 5), FLAME, fx, y + 0.15, fz);
+      glow(fx, y + 0.17, fz, 0.9, 0.9, 0x9a5424, 1);
+    }
     candles.push(new THREE.Vector3(x, y - 0.2, z));
   };
   chandelier(0, 4.2, -7, 1.1);
@@ -182,12 +190,13 @@ export function buildWorld(): World {
   box(3.4, 1.1, 1.1, PIER, 0, 0.55, -90);
   const rose = add(new THREE.CircleGeometry(1.9, 12), new THREE.MeshBasicMaterial({ color: 0x9c3424 }), 0, 5.8, -91.68);
   rose.castShadow = false;
+  glow(0, 5.8, -91.4, 7, 7, 0x44140c);
   for (let i = 0; i < 6; i++) box(0.09, 3.9, 0.08, DARK, 0, 5.8, -91.64).rotation.z = (i * Math.PI) / 6;
   const rim = add(new THREE.TorusGeometry(1.95, 0.14, 6, 24), GRAVE, 0, 5.8, -91.64);
   rim.castShadow = false;
   const yard = buildProps(), contact = buildContact();
   yard.add(contact.yard);
-  return { group: mergeStatic(group).add(yard, contact.indoors), candles, yard };
+  return { group: mergeStatic(group).add(yard, contact.indoors), candles, glows, yard };
 }
 
 /** Hundreds of small boxes become one draw per material. */

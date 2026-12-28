@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { projectilePos, type Enemy, type Game, type Hit } from '../game/game';
 import { Actor, hatchet, prepareModels } from './actors';
+import { Atmosphere } from './atmosphere';
 import { Blobs } from './contact';
 import { buildWorld, type World } from './world';
 
@@ -23,6 +24,7 @@ export class Stage {
   private shake = 0;
   private blobs = new Blobs();
   private warmup = new THREE.Group();
+  private air = new Atmosphere(this.scene, this.world.yard, this.world.glows);
   private grit: THREE.InstancedMesh;
   private bits = Array.from({ length: GRIT }, () => ({ p: new THREE.Vector3(0, -9, 0), v: new THREE.Vector3(), life: 0, size: 1 }));
   private nextBit = 0;
@@ -152,6 +154,10 @@ export class Stage {
       if (!game.enemies.includes(a.e)) { a.dispose(); this.actors.delete(id); }
       else a.update(dt, time, this.camera.position);
     }
+    this.air.live.begin();
+    for (const a of this.actors.values()) a.shine(this.air.live);
+    this.air.live.end();
+    this.air.update(dt, this.torch);
     this.blobs.update(game.enemies);
     for (const p of game.projectiles) {
       let o = this.thrown.get(p.id);
