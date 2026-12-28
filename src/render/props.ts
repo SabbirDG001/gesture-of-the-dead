@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import { time } from './atmosphere';
 import { surface } from './surfaces';
 import { GRAVES, TREES, random, scatter, type Prop } from './scatter';
 
@@ -73,10 +74,27 @@ function carved(count: number, model: THREE.BufferGeometry) {
   return m;
 }
 
+/** Bare trees that lean and shiver a little in the wind, each in its own time. */
+function windy() {
+  const m = new THREE.MeshStandardMaterial({ color: 0x2a211b, roughness: 0.95, flatShading: true });
+  m.onBeforeCompile = s => {
+    s.uniforms.wind = time;
+    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nuniform float wind;')
+      .replace('#include <begin_vertex>', `#include <begin_vertex>
+        float own = instanceMatrix[3].x * 0.6 + instanceMatrix[3].z * 0.4, high = position.y * position.y;
+        float gust = 0.6 + 0.4 * sin(wind * 0.23 + own * 0.3);
+        transformed.x += (sin(wind * 0.9 + own) * 0.0026 + sin(wind * 2.3 + own + position.z * 1.5) * 0.0009) * high * gust;
+        transformed.z += (cos(wind * 0.7 + own * 1.3) * 0.0018 + sin(wind * 2.9 + own + position.x * 1.5) * 0.0008) * high * gust;`);
+  };
+  m.customProgramCacheKey = () => 'windy';
+  return m;
+}
+
 export function buildProps() {
   const graves = scatter(GRAVES), stone = graveModel();
-  return new THREE.Group().add(
-    instanced(treeModel(), new THREE.MeshStandardMaterial({ color: 0x2a211b, roughness: 0.95, flatShading: true }), scatter(TREES), false),
+  const group = new THREE.Group().add(
+    instanced(treeModel(), windy(), scatter(TREES), false),
     instanced(stone, carved(graves.length, stone), graves, true),
   );
+  return { group, graves: group.children[1] as THREE.InstancedMesh };
 }

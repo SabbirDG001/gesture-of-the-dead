@@ -16,7 +16,8 @@ chunk.fog_fragment += inFog(`
 
 export interface Glow { at: THREE.Vector3; w: number; h: number; color: number; flicker: number }
 
-const time = { value: 0 };
+/** Seconds of drifting air, shared by everything that moves with it. Stands still with reduced motion. */
+export const time = { value: 0 };
 
 const glowMaterial = new THREE.ShaderMaterial({
   uniforms: { time },

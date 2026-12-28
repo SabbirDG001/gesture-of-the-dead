@@ -3,6 +3,8 @@ import { projectilePos, type Enemy, type Game, type Hit } from '../game/game';
 import { Actor, hatchet, prepareModels } from './actors';
 import { Atmosphere } from './atmosphere';
 import { Blobs } from './contact';
+import { FILM } from './grade';
+import { Holes } from './holes';
 import { Quality } from './quality';
 import { buildWorld, type World } from './world';
 
@@ -24,6 +26,7 @@ export class Stage {
   private time = 0;
   private shake = 0;
   private blobs = new Blobs();
+  private holes = new Holes();
   private warmup = new THREE.Group();
   private air = new Atmosphere(this.scene, this.world.yard, this.world.glows);
   private grit: THREE.InstancedMesh;
@@ -36,8 +39,8 @@ export class Stage {
   constructor(canvas: HTMLCanvasElement) {
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
     this.renderer.shadowMap.enabled = true;
-    this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    this.renderer.toneMappingExposure = 1.5;
+    this.renderer.toneMapping = FILM;
+    this.renderer.toneMappingExposure = 1.7;
     this.scene.background = new THREE.Color(0x14242a);
     this.scene.fog = new THREE.FogExp2(0x14242a, 0.036);
     this.scene.add(new THREE.HemisphereLight(0x86aebd, 0x3a2a1e, 2.1), this.world.group, this.torch, this.torch.target, this.muzzle, ...this.lamps);
@@ -51,7 +54,7 @@ export class Stage {
     this.grit = new THREE.InstancedMesh(new THREE.TetrahedronGeometry(0.05), new THREE.MeshStandardMaterial({ roughness: 0.5 }), GRIT);
     this.grit.frustumCulled = false;
     for (let i = 0; i < GRIT; i++) this.grit.setColorAt(i, new THREE.Color(0x4a7a22));
-    this.scene.add(this.grit, this.blobs.mesh);
+    this.scene.add(this.grit, this.blobs.mesh, this.holes.mesh);
     prepareModels();
     const fit = () => {
       this.sharpen();
@@ -97,9 +100,22 @@ export class Stage {
       got = this.cast(x + (Math.cos(a) * r * assist) / this.camera.aspect, y + Math.sin(a) * r * assist, false);
     }
     if (got) this.burst(got.at, got.hit?.kind === 'projectile' ? 0xb9b2a0 : 0x4a7a22, 16);
+    else this.mark(x, y);
     this.muzzle.intensity = 60;
     this.shake = Math.max(this.shake, 0.25);
     return got?.hit ?? null;
+  }
+
+  /** A miss chips whatever is behind the crosshair. */
+  private mark(x: number, y: number) {
+    this.setRay(x, y);
+    const h = this.ray.intersectObjects(this.world.solid.filter(o => o.parent!.visible), false)[0];
+    if (!h?.face || h.distance > 40) return;
+    const n = h.face.normal.clone();
+    if (h.object instanceof THREE.InstancedMesh) { const m = new THREE.Matrix4(); h.object.getMatrixAt(h.instanceId!, m); n.transformDirection(m); }
+    if (n.dot(this.ray.ray.direction) > 0) n.negate();
+    this.holes.add(h.point, n);
+    this.burst(h.point.addScaledVector(n, 0.05), 0x8a8478, 7);
   }
 
   private burst(at: THREE.Vector3, color: number, n: number) {
@@ -128,6 +144,7 @@ export class Stage {
     this.actors.clear();
     this.thrown.forEach(o => o.removeFromParent());
     this.thrown.clear();
+    this.holes.clear();
   }
 
   render(game: Game, dt: number) {

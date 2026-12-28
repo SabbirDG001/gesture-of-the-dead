@@ -14,7 +14,7 @@ const WOOD = surface('oak', 2.4, 0x74685a), DARK = mat(0x17110d), IRON = surface
 const FLAME = new THREE.MeshBasicMaterial({ color: 0xffb14a });
 const MOONGLASS = new THREE.MeshBasicMaterial({ color: 0x4d7f8f });
 
-export interface World { group: THREE.Group; candles: THREE.Vector3[]; glows: Glow[]; yard: THREE.Group }
+export interface World { group: THREE.Group; candles: THREE.Vector3[]; glows: Glow[]; yard: THREE.Group; /** What a bullet can mark. */ solid: THREE.Object3D[] }
 
 /** Builds the grounds and the mansion. Furniture stays near the walls, clear of every fight. */
 export function buildWorld(): World {
@@ -195,9 +195,10 @@ export function buildWorld(): World {
   for (let i = 0; i < 6; i++) box(0.09, 3.9, 0.08, DARK, 0, 5.8, -91.64).rotation.z = (i * Math.PI) / 6;
   const rim = add(new THREE.TorusGeometry(1.95, 0.14, 6, 24), GRAVE, 0, 5.8, -91.64);
   rim.castShadow = false;
-  const yard = buildProps(), contact = buildContact();
+  const { group: yard, graves } = buildProps(), contact = buildContact();
   yard.add(contact.yard);
-  return { group: mergeStatic(group).add(yard, contact.indoors), candles, glows, yard };
+  const built = mergeStatic(group), solid = [...built.children, graves];
+  return { group: built.add(yard, contact.indoors), candles, glows, yard, solid };
 }
 
 /** Hundreds of small boxes become one draw per material. */
