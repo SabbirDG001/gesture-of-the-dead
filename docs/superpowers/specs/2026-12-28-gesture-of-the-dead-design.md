@@ -6,7 +6,9 @@ Open a link, point a finger gun, shoot zombies.
 
 ## Decided with the owner
 - Pointing like a gun aims. **The shot is a recoil: the hand kicks up at the wrist.**
-- The rest was proposed to the owner, who changed only the trigger.
+- The pose, from the owner's photo: index and middle fingers out together, thumb up,
+  ring and little fingers curled, pointed toward the webcam. A one-finger gun also works.
+- The rest was proposed to the owner, who changed only the trigger and the pose.
 
 ## Goals
 - Single player, laptop/desktop with webcam, nothing to install.
@@ -28,7 +30,7 @@ any Sega names, characters or assets.
 ## Recoil trigger
 - Each frame gives the hand's pitch (elevation of wrist to fingertip, from 3D
   landmarks), its wrist height, and an aim point.
-- `kick = pitchRise / kickAngle + min(0.4, wristLift)` over the last 220 ms.
+- `kick = pitchRise / kickAngle + min(0.25, wristLift)` over the last 220 ms.
   A shot fires at `kick >= 1`. The cap means moving the hand up to aim never
   fires by itself; some tilt is always needed.
 - **The shot lands where the player aimed before the kick began.** The crosshair

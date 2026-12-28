@@ -29,14 +29,15 @@ export type GameEvent =
 export const MAX_AMMO = 6, MAX_LIVES = 5;
 const REACH = 1.9; // how close an enemy gets before striking
 const STATS: Record<Enemy['type'], { hp: number; speed: number; windup: number }> = {
-  shambler: { hp: 2, speed: 1.15, windup: 1.1 },
-  crawler: { hp: 1, speed: 2, windup: 0.9 },
-  thrower: { hp: 2, speed: 0, windup: 1.2 },
-  boss: { hp: 60, speed: 1.5, windup: 1.3 },
+  shambler: { hp: 2, speed: 0.9, windup: 1.4 },
+  crawler: { hp: 1, speed: 1.5, windup: 1.3 },
+  thrower: { hp: 2, speed: 0, windup: 1.4 },
+  boss: { hp: 42, speed: 1.2, windup: 1.6 },
   civilian: { hp: 1, speed: 1.9, windup: 0 },
 };
 const ENTER_TIME: Record<Entrance, number> = { walk: 0.3, rise: 1.5, drop: 0.7 };
-const FLIGHT = 1.9;
+const PACE = 1.7; // stretches the gaps between arrivals to suit aiming by hand
+const FLIGHT = 2.5;
 
 /** The whole game without any graphics. The renderer reads it; input calls `shoot` and `reload`. */
 export class Game {
@@ -118,7 +119,7 @@ export class Game {
     }
     this.landed(10);
     if (e.type === 'boss') {
-      if (head && ++e.poise >= 5) { e.poise = 0; this.set(e, 'stagger'); this.events.push({ kind: 'bossroar' }); }
+      if (head && ++e.poise >= 3) { e.poise = 0; this.set(e, 'stagger'); this.events.push({ kind: 'bossroar' }); }
     } else if (e.state !== 'enter') this.set(e, 'stagger');
   }
 
@@ -156,7 +157,7 @@ export class Game {
   private fight(dt: number) {
     this.waveT += dt;
     this.queue = this.queue.filter(s => {
-      if (s.delay > this.waveT) return true;
+      if (s.delay * PACE > this.waveT) return true;
       this.spawn(s);
       return false;
     });
@@ -211,14 +212,14 @@ export class Game {
     }
     if (e.state === 'recover') {
       if (e.type === 'boss') this.moveTo(e, toWorld(this.cam, 0, 14), 5 * dt);
-      if (e.t > (e.type === 'thrower' ? 2 : 1.6)) this.set(e, 'advance');
+      if (e.t > (e.type === 'thrower' ? 3.5 : 3)) this.set(e, 'advance');
       return;
     }
     if (e.state === 'advance') {
       if (e.type === 'thrower') { if (e.t > 0.8 && this.mayStrike()) this.set(e, 'windup'); return; }
       // Angry below half health: it also hurls things on the way in.
-      if (e.type === 'boss' && e.hp < e.maxHp * 0.6 && Math.floor(e.t / 2.4) > Math.floor((e.t - dt) / 2.4)) this.throwFrom(e, 2.6);
-      const reach = e.type === 'boss' ? 3.2 : REACH;
+      if (e.type === 'boss' && e.hp < e.maxHp * 0.6 && Math.floor(e.t / 4) > Math.floor((e.t - dt) / 4)) this.throwFrom(e, 2.6);
+      const reach = e.type === 'boss' ? 3.2 : e.type === 'crawler' ? 2.7 : REACH; // crawlers are low: keep them in view
       const left = this.moveTo(e, toWorld(this.cam, e.slot, reach), e.speed * dt);
       if (left < 0.05 && this.mayStrike()) this.set(e, 'windup');
       return;
@@ -230,8 +231,8 @@ export class Game {
     }
   }
 
-  /** At most two attacks at once, so there is always a way out. */
-  private mayStrike() { return this.enemies.filter(e => e.state === 'windup').length < 2; }
+  /** One attack at a time in the first half, then two, so there is always a way out. */
+  private mayStrike() { return this.enemies.filter(e => e.state === 'windup').length < (this.stop < 7 ? 1 : 2); }
 
   private flee(e: Enemy, dt: number) {
     // Runs towards the player and past, out of view.

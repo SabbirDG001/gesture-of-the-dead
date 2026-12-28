@@ -7,7 +7,7 @@ Three.js rendering, audio and DOM. Renderer raycasts; the game only receives "en
 **Spec:** `docs/superpowers/specs/2026-12-28-gesture-of-the-dead-design.md`
 
 ## Global Constraints
-Six shots; five lives; 220 ms kick window; lift capped at 0.4; no third-party requests at runtime.
+Six shots; five lives; 220 ms kick window; lift capped at 0.25; no third-party requests at runtime.
 
 ## Review Focus
 - Low webcam frame rate (15 fps): a kick still fires once.
@@ -17,9 +17,9 @@ Six shots; five lives; 220 ms kick window; lift capped at 0.4; no third-party re
 - Tab hidden for minutes: no burst of damage on return.
 
 ## Tasks
-- [ ] 1. `src/input/recoil.ts` `RecoilDetector.update(HandSample): {fired, aim, holding}`; `tests/recoil.test.ts`
-- [ ] 2. `src/input/handPose.ts` `toSample(landmarks, world, t)`, `src/input/gesture.ts` `GestureController` (aim map, reload, lost, calibration); `tests/gesture.test.ts`
-- [ ] 3. `src/game/level.ts` stops and waves, `src/game/game.ts` `Game.update(dt)`, `shoot(hit)`, `reload()`, `drain()`; `tests/game.test.ts`, `tests/level.test.ts`
-- [ ] 4. `src/render/*` world, enemies, effects, raycast; `src/audio.ts`
-- [ ] 5. `src/input/handTracker.ts`, `src/main.ts`, HUD, menus, calibration
-- [ ] 6. Browser check: full mouse run, and a fake webcam feeding a real hand picture that kicks
+- [x] 1. `src/input/recoil.ts` `RecoilDetector.update(HandSample): {fired, aim, holding}`; `tests/recoil.test.ts`
+- [x] 2. `src/input/handPose.ts` `toSample(landmarks, world, t)`, `src/input/gesture.ts` `GestureController` (aim map, reload, lost, calibration); `tests/gesture.test.ts`
+- [x] 3. `src/game/level.ts` stops and waves, `src/game/game.ts` `Game.update(dt)`, `shoot(hit)`, `reload()`, `drain()`; `tests/game.test.ts`, `tests/level.test.ts`
+- [x] 4. `src/render/*` world, enemies, effects, raycast; `src/audio.ts`
+- [x] 5. `src/input/handTracker.ts`, `src/main.ts`, HUD, menus, calibration
+- [x] 6. Browser check: full mouse run, and a fake webcam feeding a real hand picture that kicks

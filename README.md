@@ -1,1 +1,36 @@
-# gesture-of-the-dead
+# Gesture of the Dead
+
+A rail shooter in your browser, in the spirit of the arcade light-gun classics. Your webcam-tracked hand is the gun.
+
+## How to play
+
+| | Hand | Mouse |
+|---|---|---|
+| Aim | Two fingers out, thumb up, pointed at the screen | Move |
+| Fire | Kick your wrist up, like recoil | Click |
+| Reload | Point off screen | R, right-click, or leave the window |
+| Pause | Esc or P (also when your hand is gone) | Esc or P |
+
+You have six shots per load and five lives. Aim for heads. Shoot hatchets out of the air.
+Don't shoot people shouting HELP: that costs a life, and letting them escape returns one.
+
+Video is processed in the browser and never uploaded.
+
+## Run it
+
+```bash
+npm install
+npm run dev
+```
+
+`npm test` runs the logic tests. `npm run build` writes a static site to `dist/` that works from
+any https host (browsers only allow the camera over https or on localhost).
+
+## Where things are
+
+- `src/input`: hand tracking, the recoil trigger (`recoil.ts`), aim, reload and calibration
+- `src/game`: rules, enemies and the level (`level.ts` lists every fight)
+- `src/render`: the mansion, enemies and effects
+- `docs/superpowers`: design and plan
+
+Built with Three.js and MediaPipe Hand Landmarker (Apache 2.0).

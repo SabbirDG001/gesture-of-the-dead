@@ -21,7 +21,7 @@ export interface RecoilResult {
 }
 
 const WINDOW = 220; // ms in which a kick must happen
-const MAX_LIFT = 0.4; // lift alone can never fire
+const MAX_LIFT = 0.25; // lift alone can never fire
 const GUN_GRACE = 400; // the pose is often misread while the hand is moving fast
 const MIN_INTERVAL = 180;
 const MAX_HOLD = 450;
@@ -63,6 +63,9 @@ export class RecoilDetector {
     this.history.push(s);
     return { fired: null, aim: s.aim, holding: false };
   }
+
+  /** Size of the kick in progress, in degrees; 0 when none. */
+  get rise() { return this.kick ? this.kick.peak - this.kick.from : 0; }
 
   reset() {
     this.history = [];

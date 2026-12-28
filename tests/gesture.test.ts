@@ -39,7 +39,7 @@ describe('GestureController', () => {
   });
   it('derives a bounded trigger angle from practice kicks', () => {
     expect(kickAngleFrom([40, 36, 44])).toBeCloseTo(22);
-    expect(kickAngleFrom([5, 5, 5])).toBe(12);
+    expect(kickAngleFrom([5, 5, 5])).toBe(10);
     expect(kickAngleFrom([90, 90, 90])).toBe(32);
     expect(kickAngleFrom([])).toBe(20);
   });
@@ -47,12 +47,12 @@ describe('GestureController', () => {
 
 describe('toSample', () => {
   /** A hand pointing along `dir` (y down, as MediaPipe gives it). `curled` folds the other fingers. */
-  function hand(dir: P3, curled = true): P3[] {
+  function hand(dir: P3, curled = true, middleOut = false): P3[] {
     const p = (s: number, off = 0): P3 => ({ x: dir.x * s + off, y: dir.y * s, z: dir.z * s });
     const h: P3[] = Array.from({ length: 21 }, () => p(0.03));
     h[0] = p(0);
     [5, 9, 13, 17].forEach((m, i) => {
-      const open = i === 0 || !curled, o = i * 0.02;
+      const open = i === 0 || !curled || (i === 1 && middleOut), o = i * 0.02;
       h[m] = p(0.09, o); h[m + 1] = p(0.13, o);
       h[m + 2] = p(open ? 0.155 : 0.11, o); h[m + 3] = p(open ? 0.18 : 0.08, o);
     });
@@ -64,6 +64,11 @@ describe('toSample', () => {
     expect(s.isGun).toBe(true);
     expect(s.pitch).toBeCloseTo(0);
     expect(toSample(hand({ x: 1, y: 0, z: 0 }, false), hand({ x: 1, y: 0, z: 0 }, false), 1).isGun).toBe(false);
+  });
+  it('reads the two-finger gun (index and middle out, ring and little curled)', () => {
+    const h = hand({ x: 0, y: 0, z: -1 }, true, true);
+    const s = toSample(h, h, 1);
+    expect([s.isGun, Math.round(s.pitch)]).toEqual([true, 0]);
   });
   it('gives positive pitch when tilted up, also when pointing at the camera', () => {
     const up = hand({ x: 0, y: -0.5, z: -Math.sqrt(0.75) });

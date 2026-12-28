@@ -1,0 +1,34 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Gesture of the Dead</title>
+  <meta name="description" content="A webcam rail shooter. Your hand is the gun.">
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><circle cx='16' cy='16' r='10' fill='none' stroke='%23e2542b' stroke-width='3'/><path d='M16 1v9M16 22v9M1 16h9M22 16h9' stroke='%23e2542b' stroke-width='3'/></svg>">
+</head>
+<body>
+  <canvas id="view"></canvas>
+  <div id="grade"></div>
+  <div id="wound"></div>
+
+  <div id="hud" hidden>
+    <div class="score"><b id="score">0</b><span id="streak"></span></div>
+    <div id="boss" hidden><span>The Caretaker</span><i><u id="bosshp"></u></i></div>
+    <div id="lives" role="img"></div>
+    <div id="ammo" role="img"></div>
+    <div id="card"></div>
+    <div id="prompt" role="status"></div>
+  </div>
+
+  <main id="screen"></main>
+
+  <figure id="cam" hidden>
+    <video id="video" playsinline muted></video>
+    <canvas id="bones" width="320" height="240"></canvas>
+    <figcaption id="camnote"></figcaption>
+  </figure>
+  <div id="cross" hidden><i></i></div>
+  <script type="module" src="/src/main.ts"></script>
+</body>
+</html>

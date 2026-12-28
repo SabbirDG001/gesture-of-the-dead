@@ -36,7 +36,7 @@ class OneEuro {
 export function kickAngleFrom(peaks: number[]) {
   if (!peaks.length) return 20;
   const mid = [...peaks].sort((a, b) => a - b)[Math.floor(peaks.length / 2)];
-  return Math.min(32, Math.max(12, mid * 0.55));
+  return Math.min(32, Math.max(10, mid * 0.55));
 }
 
 export class GestureController {

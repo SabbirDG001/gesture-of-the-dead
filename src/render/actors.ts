@@ -1,0 +1,194 @@
+import * as THREE from 'three';
+import type { Enemy } from '../game/game';
+
+const std = (color: number, o: THREE.MeshStandardMaterialParameters = {}) =>
+  new THREE.MeshStandardMaterial({ color, roughness: 0.85, flatShading: true, ...o });
+const SKIN = [0x7f8a5e, 0x8c8870, 0x6d7d6a, 0x93806a];
+const CLOTH = [0x3a4654, 0x5c3a2c, 0x45503a, 0x574a5c, 0x6a5f48];
+const GORE = std(0x3a0f0d), RIB = std(0x8a7a5c), BONE = std(0xcabf9c), STEEL = std(0x9aa3a8, { metalness: 0.7, roughness: 0.35 }), HAFT = std(0x4a2f1b);
+
+/** Roughs up a shape so nothing looks like a clean primitive. */
+function rough(g: THREE.BufferGeometry, amount: number, seed: number) {
+  const p = g.getAttribute('position');
+  for (let i = 0; i < p.count; i++) {
+    const n = (k: number) => { const v = Math.sin(p.getX(i) * 91 + p.getY(i) * 57 + p.getZ(i) * 33 + seed + k) * 4375.5; return (v - Math.floor(v) - 0.5) * amount; };
+    p.setXYZ(i, p.getX(i) + n(1), p.getY(i) + n(2), p.getZ(i) + n(3));
+  }
+  g.computeVertexNormals();
+  return g;
+}
+
+export class Actor {
+  readonly root = new THREE.Group();
+  private body = new THREE.Group();
+  private head = new THREE.Group();
+  private jaw: THREE.Mesh;
+  private arms: THREE.Group[] = [];
+  private legs: THREE.Group[] = [];
+  private mats: THREE.MeshStandardMaterial[] = [];
+  private eyes: THREE.MeshBasicMaterial;
+  private flash = 0;
+  private phase: number;
+  private hips: number;
+
+  constructor(readonly e: Enemy) {
+    const id = e.id, boss = e.type === 'boss', civ = e.type === 'civilian';
+    this.phase = id * 1.7;
+    const own = (c: number, o?: THREE.MeshStandardMaterialParameters) => { const m = std(c, o); this.mats.push(m); return m; };
+    const skin = own(civ ? [0xd9a57f, 0x9a6844, 0xe0b792][id % 3] : boss ? 0x6a6a5c : SKIN[id % SKIN.length]);
+    const cloth = own(civ ? [0xe8e2cf, 0xe9c25a, 0x8fc4d6][id % 3] : boss ? 0x1d2023 : CLOTH[id % CLOTH.length]);
+    const pants = own(civ ? 0x3c4a66 : boss ? 0x15171a : [0x2a2c30, 0x3a3226, 0x26302c][id % 3]);
+    this.eyes = new THREE.MeshBasicMaterial({ color: civ ? 0x1a1410 : boss ? 0xfff0b0 : 0xffd24a });
+    const part = (parent: THREE.Object3D, g: THREE.BufferGeometry, m: THREE.Material, x: number, y: number, z: number, hit: 'head' | 'body' = 'body') => {
+      const o = new THREE.Mesh(g, m);
+      o.position.set(x, y, z);
+      o.castShadow = true;
+      o.userData = { id, part: hit };
+      parent.add(o);
+      return o;
+    };
+    const R = civ ? 0.012 : 0.05;
+    this.hips = 0.88;
+    this.body.position.y = this.hips;
+    this.root.add(this.body);
+    // Torso, facing +z
+    const torso = part(this.body, rough(new THREE.CylinderGeometry(0.25, 0.19, 0.62, 8, 3), R, id), cloth, 0, 0.32, 0);
+    torso.scale.z = 0.68;
+    if (boss) part(this.body, rough(new THREE.CylinderGeometry(0.2, 0.42, 0.9, 9, 2, true), 0.06, id), cloth, 0, -0.3, 0);
+    if (!civ) {
+      part(this.body, rough(new THREE.IcosahedronGeometry(0.1, 0), 0.05, id), GORE, id % 2 ? 0.08 : -0.09, 0.3, 0.13);
+      for (let i = 0; i < 3; i++) part(this.body, new THREE.BoxGeometry(0.09, 0.011, 0.02), RIB, id % 2 ? 0.08 : -0.09, 0.265 + i * 0.035, 0.195).rotation.z = 0.25;
+    }
+    part(this.body, new THREE.CylinderGeometry(0.06, 0.08, 0.14, 6), skin, 0, 0.67, 0.01);
+    // Head
+    this.head.position.set(0, 0.74, 0.02);
+    this.body.add(this.head);
+    const headMat = boss ? own(0xe8d9a8, { emissive: 0xff5a14, emissiveIntensity: 0.7 }) : skin;
+    const skull = part(this.head, rough(new THREE.IcosahedronGeometry(0.155, 2), R * 0.4, id), headMat, 0, 0.13, 0, 'head');
+    skull.scale.set(0.9, 1.12, 1);
+    this.jaw = part(this.head, new THREE.BoxGeometry(0.15, 0.06, 0.13), headMat, 0, 0.0, 0.05, 'head');
+    for (const s of [-1, 1]) {
+      if (!civ) part(this.head, new THREE.SphereGeometry(0.042, 6, 5), std(0x0c0906), s * 0.058, 0.15, 0.125, 'head');
+      part(this.head, new THREE.SphereGeometry(civ ? 0.018 : boss ? 0.03 : 0.02, 6, 5), this.eyes, s * 0.058, 0.15, 0.158, 'head');
+    }
+    if (civ || id % 3) part(this.head, rough(new THREE.SphereGeometry(0.165, 8, 5, 0, 7, 0, 1.3), 0.02, id), own([0x2a1a10, 0x59351a, 0x15120f][id % 3]), 0, 0.17, -0.025, 'head');
+    if (boss) {
+      part(this.head, new THREE.CylinderGeometry(0.34, 0.36, 0.025, 12), cloth, 0, 0.27, 0, 'head');
+      part(this.head, new THREE.CylinderGeometry(0.15, 0.17, 0.26, 10), cloth, 0, 0.4, 0, 'head');
+    }
+    // Limbs hang from pivots
+    for (const s of [-1, 1]) {
+      const arm = new THREE.Group();
+      arm.position.set(s * 0.28, 0.56, 0);
+      this.body.add(arm);
+      part(arm, rough(new THREE.CylinderGeometry(0.065, 0.055, 0.32, 6), R * 0.5, id), cloth, 0, -0.14, 0);
+      part(arm, new THREE.CylinderGeometry(0.045, 0.035, 0.3, 6), skin, 0, -0.42, 0);
+      part(arm, rough(new THREE.BoxGeometry(0.09, 0.13, 0.05), 0.02, id), skin, 0, -0.62, 0);
+      if (!civ) for (let i = -1; i < 2; i++) part(arm, new THREE.ConeGeometry(0.013, 0.09, 4), BONE, i * 0.032, -0.72, 0).rotation.x = Math.PI;
+      this.arms.push(arm);
+      const leg = new THREE.Group();
+      leg.position.set(s * 0.11, 0, 0);
+      this.body.add(leg);
+      part(leg, rough(new THREE.CylinderGeometry(0.095, 0.065, 0.46, 6), R * 0.5, id), pants, 0, -0.22, 0);
+      part(leg, new THREE.CylinderGeometry(0.062, 0.05, 0.4, 6), id % 2 || civ ? pants : skin, 0, -0.62, 0);
+      part(leg, new THREE.BoxGeometry(0.1, 0.07, 0.24), own(0x15110e), 0, -0.84, 0.05);
+      this.legs.push(leg);
+    }
+    if (e.type === 'thrower') this.arms[1].add(hatchet(0.0, -0.66));
+    if (boss) {
+      part(this.arms[1], new THREE.CylinderGeometry(0.025, 0.025, 1.5, 6), HAFT, 0, -0.6, 0.25).rotation.x = Math.PI / 2;
+      part(this.arms[1], new THREE.BoxGeometry(0.24, 0.03, 0.36), STEEL, 0, -0.6, 1.1);
+    }
+    if (civ) this.root.add(helpSign());
+    this.root.scale.setScalar(boss ? 1.75 : 1 + ((id * 13) % 10) / 80);
+  }
+
+  hit() { this.flash = 1; }
+
+  update(dt: number, time: number, cam: THREE.Vector3) {
+    const { e } = this, t = time + this.phase, s = Math.sin;
+    this.root.position.set(e.x, 0, e.z);
+    if (e.state !== 'dying') this.root.rotation.y = e.type === 'civilian' && e.state !== 'enter'
+      ? Math.atan2(cam.x - e.x, cam.z - e.z) + s(t * 3) * 0.15 : Math.atan2(cam.x - e.x, cam.z - e.z);
+    this.flash = Math.max(0, this.flash - dt * 7);
+    for (const m of this.mats) if (m.emissive.getHex() !== 0xff5a14) m.emissive.setRGB(this.flash * 0.9, this.flash * 0.35, this.flash * 0.2);
+    const [aL, aR] = this.arms, [lL, lR] = this.legs, b = this.body;
+    let y = this.hips, lean = 0.12, swing = 0, armL = -1.25 + s(t * 2) * 0.15, armR = -1.05 + s(t * 2.3 + 1) * 0.18;
+
+    if (e.type === 'crawler') {
+      // On all fours, scuttling.
+      y = 0.42; lean = 1.25;
+      const k = e.state === 'advance' ? 11 : 3;
+      armL = -1.5 + s(t * k) * 0.6; armR = -1.5 - s(t * k) * 0.6;
+      lL.rotation.x = -0.9 - s(t * k) * 0.5; lR.rotation.x = -0.9 + s(t * k) * 0.5;
+      this.head.rotation.x = -1.05;
+    } else {
+      const run = e.type === 'civilian';
+      swing = e.state === 'advance' && e.type !== 'thrower' ? s(t * (run ? 10 : 4.4)) * (run ? 0.8 : 0.42) : 0;
+      lL.rotation.x = swing; lR.rotation.x = -swing;
+      b.rotation.z = run ? 0 : s(t * 2.2) * 0.07;
+      this.head.rotation.set(run ? 0 : 0.1, 0, run ? 0 : s(t * 1.3) * 0.22);
+      if (run) { armL = -2.7 + s(t * 9) * 0.3; armR = -2.7 - s(t * 9) * 0.3; lean = 0.1; }
+      if (e.type === 'thrower') { armL = -0.2; armR = -0.35 + s(t * 2) * 0.1; }
+    }
+    if (e.state === 'windup') {
+      const k = Math.min(1, e.t / 0.9), snap = Math.max(0, (e.t - 0.9) / 0.2);
+      armR = -1 - 2 * k + snap * 2.4;
+      if (e.type !== 'thrower') armL = -1 - 1.8 * k + snap * 2.2;
+      lean += -0.25 * k + snap * 0.6;
+      if (e.type === 'crawler') { y += 0.5 * k; lean = 1.25 - 0.8 * k + snap * 0.4; }
+    }
+    if (e.state === 'stagger') { lean = -0.4 * Math.cos(Math.min(1, e.t / 0.45) * 1.57); armL = armR = -0.5; }
+    this.jaw.position.y = -0.005 - (e.type === 'civilian' ? 0 : 0.03 + 0.025 * s(t * 5)) - (e.state === 'windup' ? 0.05 : 0);
+    this.eyes.color.setHex(e.type === 'civilian' ? 0x1a1410 : e.state === 'windup' ? 0xff2a12 : 0xffd24a);
+
+    if (e.state === 'enter') {
+      const k = e.t;
+      if (e.enter === 'rise') { y -= 1.9 * (1 - Math.min(1, k / 1.5)); armL = armR = -2.6; }
+      if (e.enter === 'drop') y += 4.5 * Math.pow(1 - Math.min(1, k / 0.7), 2);
+    }
+    if (e.state === 'dying') {
+      const k = Math.min(1, e.t / 0.55), fall = 1 - (1 - k) * (1 - k), end = e.type === 'boss' ? 3 : 1.1;
+      if (e.type === 'crawler') { y = 0.42 - 0.2 * fall; lean = 1.25; b.rotation.z = fall * 1.4; }
+      else { lean = -1.5 * fall; y = this.hips * (1 - fall) + 0.2 * fall; armL = armR = -2.4 * fall; }
+      this.head.visible = !(e.headshot && e.type !== 'boss');
+      y -= Math.max(0, (e.t - end + 0.35) / 0.35) * 0.6;
+    }
+    b.position.y = y + Math.abs(swing) * 0.05;
+    b.rotation.x = lean;
+    aL.rotation.x = armL; aR.rotation.x = armR;
+    aL.rotation.z = -0.08; aR.rotation.z = 0.08;
+  }
+
+  dispose() {
+    this.root.removeFromParent();
+    this.root.traverse(o => { if (o instanceof THREE.Mesh) o.geometry.dispose(); });
+    for (const m of [...this.mats, this.eyes]) m.dispose();
+  }
+}
+
+export function hatchet(x = 0, y = 0) {
+  const g = new THREE.Group();
+  const haft = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.022, 0.5, 6), HAFT);
+  haft.rotation.x = Math.PI / 2;
+  haft.position.z = 0.15;
+  const blade = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.2, 0.15), STEEL);
+  blade.position.set(0, -0.06, 0.36);
+  g.add(haft, blade);
+  g.position.set(x, y, 0);
+  return g;
+}
+
+function helpSign() {
+  const cv = document.createElement('canvas');
+  cv.width = 256; cv.height = 96;
+  const c = cv.getContext('2d')!;
+  c.font = '700 72px "Barlow Condensed", sans-serif';
+  c.textAlign = 'center';
+  c.lineWidth = 10; c.strokeStyle = '#0b0d10'; c.fillStyle = '#9ee0ea';
+  c.strokeText('HELP!', 128, 72); c.fillText('HELP!', 128, 72);
+  const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(cv), depthTest: false }));
+  sp.scale.set(0.8, 0.3, 1);
+  sp.position.y = 2.15;
+  return sp;
+}
