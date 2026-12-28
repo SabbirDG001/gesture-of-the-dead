@@ -34,3 +34,7 @@ any https host (browsers only allow the camera over https or on localhost).
 - `docs/superpowers`: design and plan
 
 Built with Three.js and MediaPipe Hand Landmarker (Apache 2.0).
+
+## Hosting
+
+Every push to `main` is tested and published to GitHub Pages by `.github/workflows/pages.yml`.
