@@ -116,6 +116,8 @@ export class Stage {
     this.camera.rotation.set(-0.05 + Math.sin(time * 0.7) * 0.004, cam.yaw + j() * 0.3, Math.sin(time * 3.5) * 0.006 * ride + j() * 0.4, 'YXZ');
     this.camera.updateMatrixWorld();
 
+    this.world.yard.visible = cam.z > -1; // the ride never looks back outside
+
     // Flashlight follows the gun
     this.setRay(Math.min(1.1, Math.max(-0.1, this.aim.x)), Math.min(1.1, Math.max(-0.1, this.aim.y)));
     this.torch.position.copy(this.camera.position).add(new THREE.Vector3(0.18, -0.25, 0));

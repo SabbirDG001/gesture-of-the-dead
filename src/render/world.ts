@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { DOOR_HALF, ZONES } from '../game/level';
+import { buildProps } from './props';
 import { earth, planks, rnd, stone, wallpaper } from './textures';
 
 const DOOR_H = 3;
@@ -9,7 +10,7 @@ const WOOD = mat(0x3a2416), DARK = mat(0x17110d), IRON = mat(0x20242a, { roughne
 const FLAME = new THREE.MeshBasicMaterial({ color: 0xffb14a });
 const MOONGLASS = new THREE.MeshBasicMaterial({ color: 0x4d7f8f });
 
-export interface World { group: THREE.Group; candles: THREE.Vector3[] }
+export interface World { group: THREE.Group; candles: THREE.Vector3[]; yard: THREE.Group }
 
 /** Builds the grounds and the mansion. Furniture stays near the walls, clear of every fight. */
 export function buildWorld(): World {
@@ -112,34 +113,6 @@ export function buildWorld(): World {
   roof.scale.set(1.3, 1, 0.8);
   const moon = add(new THREE.CircleGeometry(5, 32), new THREE.MeshBasicMaterial({ color: 0xd9e6dc, fog: false }), -26, 32, -60);
   moon.castShadow = false;
-  // Graves flank the path; the dead rise between them.
-  for (let i = 0; i < 26; i++) {
-    const s = i % 2 ? 1 : -1, x = s * (4.6 + rnd() * 6.5), z = 2.5 + rnd() * 15;
-    const g = i % 3 ? new THREE.BoxGeometry(0.7, 1 + rnd() * 0.5, 0.18) : new THREE.CylinderGeometry(0.4, 0.4, 0.2, 9);
-    const o = add(g, GRAVE, x, i % 3 ? 0.45 : 0.55, z, (rnd() - 0.5) * 0.7);
-    o.rotation.z = (rnd() - 0.5) * 0.35;
-    if (!(i % 3)) o.rotation.x = Math.PI / 2;
-  }
-  // Dead trees
-  for (const [x, z] of [[-9, 4], [9.5, 6], [-11, 12], [11, 14], [-7.5, 17], [16, 3]]) {
-    const tree = new THREE.Group();
-    const limb = (parent: THREE.Object3D, len: number, r: number, depth: number) => {
-      const seg = new THREE.Mesh(new THREE.CylinderGeometry(r * 0.6, r, len, 5), DARK);
-      seg.position.y = len / 2;
-      seg.castShadow = true;
-      parent.add(seg);
-      if (depth) for (let i = 0; i < 3; i++) {
-        const b = new THREE.Group();
-        b.position.y = len * (0.6 + 0.4 * rnd());
-        b.rotation.set((rnd() - 0.5) * 1.6, rnd() * 6, 0.4 + rnd() * 0.7);
-        parent.add(b);
-        limb(b, len * 0.62, r * 0.55, depth - 1);
-      }
-    };
-    limb(tree, 3 + rnd(), 0.26, 3);
-    tree.position.set(x, 0, z);
-    group.add(tree);
-  }
   for (const s of [-1, 1]) for (let z = 1; z < 20; z += 0.6) box(0.05, 2.2, 0.05, IRON, s * 12, 1.1, z);
 
   // Foyer: staircases along the walls, chandelier
@@ -206,7 +179,8 @@ export function buildWorld(): World {
   for (let i = 0; i < 6; i++) box(0.09, 3.9, 0.08, DARK, 0, 5.8, -91.64).rotation.z = (i * Math.PI) / 6;
   const rim = add(new THREE.TorusGeometry(1.95, 0.14, 6, 24), GRAVE, 0, 5.8, -91.64);
   rim.castShadow = false;
-  return { group: mergeStatic(group), candles };
+  const yard = buildProps();
+  return { group: mergeStatic(group).add(yard), candles, yard };
 }
 
 /** Hundreds of small boxes become one draw per material. */

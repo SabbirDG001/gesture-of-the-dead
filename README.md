@@ -33,6 +33,7 @@ any https host (browsers only allow the camera over https or on localhost).
 - `src/input`: hand tracking, the recoil trigger (`recoil.ts`), aim, reload and calibration
 - `src/game`: rules, enemies and the level (`level.ts` lists every fight)
 - `src/render`: the mansion, enemies and effects
+- `src/render/scatter.ts`: seed, density, drift, size and tint of the trees and gravestones
 - `docs/superpowers`: design and plan
 
 Built with Three.js and MediaPipe Hand Landmarker (Apache 2.0).
