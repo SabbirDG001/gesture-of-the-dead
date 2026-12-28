@@ -44,7 +44,7 @@ export const TREES: Rule = {
 };
 
 /** Small seeded generator (mulberry32), separate per rule so one never shifts the other. */
-function random(seed: number) {
+export function random(seed: number) {
   let s = seed >>> 0;
   return () => {
     s = (s + 0x6d2b79f5) >>> 0;

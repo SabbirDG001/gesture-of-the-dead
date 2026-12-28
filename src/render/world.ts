@@ -1,12 +1,13 @@
 import * as THREE from 'three';
 import { DOOR_HALF, ZONES } from '../game/level';
 import { buildProps } from './props';
-import { earth, planks, rnd, stone, wallpaper } from './textures';
+import { mapByPosition, raggedEdges, surface } from './surfaces';
+import { earth, rnd, wallpaper } from './textures';
 
 const DOOR_H = 3;
 const mat = (color: number, o: THREE.MeshStandardMaterialParameters = {}) =>
   new THREE.MeshStandardMaterial({ color, roughness: 0.9, flatShading: true, ...o });
-const WOOD = mat(0x3a2416), DARK = mat(0x17110d), IRON = mat(0x20242a, { roughness: 0.5, metalness: 0.6 }), GRAVE = mat(0x5a6062);
+const WOOD = surface('oak', 2.4, 0x74685a), DARK = mat(0x17110d), IRON = surface('steel', 1.3, 0xc8d0d4, { metalness: 0.3 }), PIER = surface('limestone', 2.6, 0xaeb4b8), GRAVE = mat(0x5a6062);
 const FLAME = new THREE.MeshBasicMaterial({ color: 0xffb14a });
 const MOONGLASS = new THREE.MeshBasicMaterial({ color: 0x4d7f8f });
 
@@ -43,25 +44,26 @@ export function buildWorld(): World {
     for (const k of [-0.5, 0, 0.5]) box(0.08, 0.07, w, DARK, x - s * 0.04, y + k * h, z);
   };
 
-  const looks: Record<string, { wall: () => THREE.Texture; floor: () => THREE.Texture; trim: boolean }> = {
-    foyer: { wall: () => wallpaper('#4d2020', '#693030', 5, 2), floor: () => planks([92, 60, 36], 4, 4), trim: true },
-    corridor: { wall: () => wallpaper('#2c3a35', '#3f5249', 9, 1.5), floor: () => planks([74, 50, 32], 2, 8), trim: true },
-    dining: { wall: () => wallpaper('#3b2e1c', '#5a4728', 5, 2), floor: () => planks([84, 52, 30], 5, 5), trim: true },
-    library: { wall: () => wallpaper('#22303c', '#334757', 5, 2), floor: () => planks([66, 42, 28], 4, 5), trim: true },
-    chapel: { wall: () => stone([92, 92, 98], 5, 3), floor: () => stone([70, 72, 78], 5, 7), trim: false },
+  const paper = (...a: Parameters<typeof wallpaper>) => () => new THREE.MeshStandardMaterial({ map: wallpaper(...a), roughness: 0.95 });
+  const looks: Record<string, { wall: () => THREE.MeshStandardMaterial; floor: number; trim: boolean }> = {
+    foyer: { wall: paper('#4d2020', '#693030', 5, 2), floor: 0xc09a80, trim: true },
+    corridor: { wall: paper('#2c3a35', '#3f5249', 9, 1.5), floor: 0x9c8472, trim: true },
+    dining: { wall: paper('#3b2e1c', '#5a4728', 5, 2), floor: 0xb08a70, trim: true },
+    library: { wall: paper('#22303c', '#334757', 5, 2), floor: 0x8e7468, trim: true },
+    chapel: { wall: () => surface('limestone', 3, 0xa6aab4), floor: 0x7c808a, trim: false },
   };
 
   // Rooms
   for (const zone of ZONES) {
     if (!zone.height) continue;
     const { halfWidth: w, from, to, height: h } = zone, len = from - to, mid = (from + to) / 2, look = looks[zone.name];
-    const wall = new THREE.MeshStandardMaterial({ map: look.wall(), roughness: 0.95 });
+    const wall = look.wall();
     const plane = (pw: number, ph: number, m: THREE.Material, x: number, y: number, z: number, rx: number, ry: number) => {
       const p = add(new THREE.PlaneGeometry(pw, ph), m, x, y, z);
       p.rotation.set(rx, ry, 0);
       p.castShadow = false;
     };
-    plane(w * 2, len, new THREE.MeshStandardMaterial({ map: look.floor(), roughness: 0.75 }), 0, 0, mid, -Math.PI / 2, 0);
+    plane(w * 2, len, look.trim ? surface('oak', 1.6, look.floor) : surface('limestone', 3.4, look.floor), 0, 0, mid, -Math.PI / 2, 0);
     plane(w * 2, len, mat(0x14100d), 0, h, mid, Math.PI / 2, 0);
     plane(len, h, wall, -w, h / 2, mid, 0, Math.PI / 2);
     plane(len, h, wall, w, h / 2, mid, 0, -Math.PI / 2);
@@ -78,6 +80,8 @@ export function buildWorld(): World {
       box(DOOR_HALF * 2 + 0.5, 0.25, 0.4, WOOD, 0, DOOR_H + 0.08, z);
     };
     end(from - 0.12, true);
+    // Steel-clad doors stand open at the front entrance and the chapel.
+    if (zone.name === 'foyer' || zone.name === 'chapel') for (const s of [-1, 1]) box(0.08, DOOR_H - 0.05, 1.28, IRON, s * (DOOR_HALF + 0.02), DOOR_H / 2, from - 0.95);
     end(to + 0.12, !last);
     if (look.trim) for (const s of [-1, 1]) {
       box(0.08, 1, len, WOOD, s * (w - 0.04), 0.5, mid);
@@ -90,14 +94,15 @@ export function buildWorld(): World {
   // Grounds
   const ground = add(new THREE.PlaneGeometry(80, 60), new THREE.MeshStandardMaterial({ map: earth(14, 10), roughness: 1 }), 0, 0, 30);
   ground.rotation.x = -Math.PI / 2;
-  const path = add(new THREE.PlaneGeometry(2.4, 24), new THREE.MeshStandardMaterial({ map: stone([80, 78, 74], 1, 8), roughness: 1 }), 0, 0.02, 12);
+  const path = add(new THREE.PlaneGeometry(2.4, 24), surface('dirt', 2.4, 0xd8d4cc, { alphaMap: raggedEdges(), transparent: true }), 0, 0.02, 12);
+  path.castShadow = false;
   path.rotation.x = -Math.PI / 2;
-  const facade = new THREE.MeshStandardMaterial({ map: stone([70, 74, 82], 6, 5), roughness: 1 });
+  const facade = surface('limestone', 3, 0x9aa4b0);
   for (const s of [-1, 1]) {
     box(12, 11, 0.4, facade, s * (DOOR_HALF + 6), 5.5, -0.1);
     box(4.5, 15, 3, facade, s * 13, 7.5, -0.5);
     add(new THREE.ConeGeometry(3.9, 5.5, 4), DARK, s * 13, 17.6, -0.5, Math.PI / 4);
-    box(0.7, 4.4, 0.7, GRAVE, s * 1.9, 2.2, 0.7);
+    box(0.7, 4.4, 0.7, PIER, s * 1.9, 2.2, 0.7);
     for (const x of [4.6, 8.4]) for (const y of [2.6, 7]) {
       const lit = (x > 6) === (y > 4);
       const g = add(new THREE.PlaneGeometry(1.4, 2.4), lit ? new THREE.MeshBasicMaterial({ color: 0xb8702a }) : DARK, s * x, y, 0.13);
@@ -108,7 +113,7 @@ export function buildWorld(): World {
     candle(s * 1.9, 4.5, 0.7);
   }
   box(DOOR_HALF * 2, 8, 0.4, facade, 0, DOOR_H + 4, -0.1);
-  box(5.4, 0.4, 1.6, GRAVE, 0, 4.6, 0.5);
+  box(5.4, 0.4, 1.6, PIER, 0, 4.6, 0.5);
   const roof = add(new THREE.ConeGeometry(12, 6, 4), DARK, 0, 14, -5, Math.PI / 4);
   roof.scale.set(1.3, 1, 0.8);
   const moon = add(new THREE.CircleGeometry(5, 32), new THREE.MeshBasicMaterial({ color: 0xd9e6dc, fog: false }), -26, 32, -60);
@@ -173,7 +178,7 @@ export function buildWorld(): World {
     }
     for (const z of [-89.5, -90.3]) candle(s * 1.3, 1.25, z);
   }
-  box(3.4, 1.1, 1.1, GRAVE, 0, 0.55, -90);
+  box(3.4, 1.1, 1.1, PIER, 0, 0.55, -90);
   const rose = add(new THREE.CircleGeometry(1.9, 12), new THREE.MeshBasicMaterial({ color: 0x9c3424 }), 0, 5.8, -91.68);
   rose.castShadow = false;
   for (let i = 0; i < 6; i++) box(0.09, 3.9, 0.08, DARK, 0, 5.8, -91.64).rotation.z = (i * Math.PI) / 6;
@@ -192,6 +197,7 @@ function mergeStatic(src: THREE.Group) {
     const m = o.material as THREE.MeshStandardMaterial;
     const key = `${m.map ? m.uuid : `${m.type}${m.color.getHex()}${m.roughness}${m.fog}`}|${o.castShadow}`;
     const g = (o.geometry as THREE.BufferGeometry).toNonIndexed().applyMatrix4(o.matrixWorld);
+    if (m.userData.tile) mapByPosition(g, m.userData.tile);
     if (!byMat.has(key)) byMat.set(key, { m, shadow: o.castShadow, parts: [] });
     byMat.get(key)!.parts.push(g);
   });

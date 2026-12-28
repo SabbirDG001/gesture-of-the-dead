@@ -1,10 +1,10 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import { GRAVES, TREES, scatter, type Prop } from './scatter';
-import { rnd } from './textures';
+import { GRAVES, TREES, random, scatter, type Prop } from './scatter';
 
 /** One base tree: a trunk with three levels of bare branches, as a single geometry. */
 function treeModel() {
+  const rnd = random(13);
   const parts: THREE.BufferGeometry[] = [];
   const limb = (at: THREE.Matrix4, len: number, r: number, depth: number) => {
     parts.push(new THREE.CylinderGeometry(r * 0.6, r, len, depth > 1 ? 5 : 3, 1, true).translate(0, len / 2, 0).applyMatrix4(at));

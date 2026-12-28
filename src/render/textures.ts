@@ -35,29 +35,6 @@ export const wallpaper = (base: string, ink: string, rx: number, ry: number) =>
     }
   });
 
-export const planks = (base: [number, number, number], rx: number, ry: number) =>
-  paint(256, [rx, ry], (c, s) => {
-    for (let i = 0; i < 8; i++) {
-      const k = 0.75 + rnd() * 0.4;
-      c.fillStyle = `rgb(${base.map(v => v * k).join(',')})`;
-      c.fillRect((i * s) / 8, 0, s / 8 - 2, s);
-      c.fillStyle = 'rgba(0,0,0,.25)';
-      for (let g = 0; g < 7; g++) c.fillRect((i * s) / 8 + rnd() * 28, 0, 1, s);
-      c.fillStyle = '#050403';
-      c.fillRect((i * s) / 8, rnd() * s, s / 8, 3);
-    }
-  });
-
-export const stone = (base: [number, number, number], rx: number, ry: number) =>
-  paint(256, [rx, ry], (c, s) => {
-    c.fillStyle = '#08090a'; c.fillRect(0, 0, s, s);
-    for (let y = 0; y < 8; y++) for (let x = -1; x < 4; x++) {
-      const k = 0.65 + rnd() * 0.5;
-      c.fillStyle = `rgb(${base.map(v => v * k).join(',')})`;
-      c.fillRect(x * 64 + (y % 2) * 32 + 2, y * 32 + 2, 60, 28);
-    }
-  });
-
 export const earth = (rx: number, ry: number) =>
   paint(256, [rx, ry], (c, s) => {
     c.fillStyle = '#23281c'; c.fillRect(0, 0, s, s);
