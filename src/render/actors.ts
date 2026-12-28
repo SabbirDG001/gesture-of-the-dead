@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import { load } from './surfaces';
 import type { Halos } from './atmosphere';
 import type { Enemy } from '../game/game';
 
@@ -20,10 +21,29 @@ function rough(g: THREE.BufferGeometry, amount: number, seed: number) {
   return g;
 }
 
-/** A thin cold edge of light, so figures separate from dark rooms without lighting the room. */
+type Worn = 'cloth' | 'skin' | undefined;
+const worn = (color: number, kind: Worn, amount: number) => { const m = std(color); m.userData = { worn: kind, amount }; return m; };
+
+/** Maps a shape onto the cloth or skin half of the wear sheet at a steady scale, and notes how worn it is. */
+function wrap(g: THREE.BufferGeometry, m: THREE.Material) {
+  const { worn: kind, amount = 0 } = m.userData as { worn?: Worn; amount?: number }, uv = g.getAttribute('uv');
+  g.computeBoundingBox();
+  const s = g.boundingBox!.getSize(new THREE.Vector3()), around = Math.max(1, Math.round((Math.max(s.x, s.z) * 3.1) / 0.7)), up = Math.min(1, s.y / 0.7);
+  const wear = new Float32Array(uv.count * 3), slide = Math.abs(Math.sin(s.x * 91 + s.y * 37));
+  for (let i = 0; i < uv.count; i++) wear.set([uv.getX(i) * around + slide, (kind === 'cloth' ? 0.505 : 0.005) + uv.getY(i) * up * 0.49, kind ? amount : 0], i * 3);
+  g.setAttribute('wear', new THREE.BufferAttribute(wear, 3));
+  g.deleteAttribute('uv');
+}
+
+/** Worn cloth and skin, plus a thin cold edge of light so figures separate from dark rooms. */
 function rimLit(m: THREE.MeshStandardMaterial) {
   m.onBeforeCompile = s => {
-    s.fragmentShader = s.fragmentShader.replace('#include <opaque_fragment>', `
+    s.uniforms.wearMap = { value: load('wear') };
+    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute vec3 wear; varying vec3 vWear;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvWear = wear;');
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nuniform sampler2D wearMap; varying vec3 vWear;')
+      .replace('#include <color_fragment>', '#include <color_fragment>\ndiffuseColor.rgb *= mix(vec3(1.0), texture2D(wearMap, vWear.xy).rgb * 2.0, vWear.z);')
+      .replace('#include <opaque_fragment>', `
       float rim = 1.0 - saturate(dot(normal, normalize(vViewPosition)));
       outgoingLight += vec3(0.30, 0.46, 0.52) * rim * rim * rim * (0.55 + 0.45 * normal.y);
       #include <opaque_fragment>`);
@@ -50,7 +70,7 @@ function bake(joint: THREE.Object3D, skin: THREE.Material, keep: Set<THREE.Mater
       const c = (o.material as THREE.MeshStandardMaterial).color, n = g.getAttribute('position').count, col = new Float32Array(n * 3);
       for (let i = 0; i < n; i++) c.toArray(col, i * 3);
       g.setAttribute('color', new THREE.BufferAttribute(col, 3));
-      g.deleteAttribute('uv');
+      wrap(g, o.material as THREE.Material);
       o.geometry.dispose();
       o.removeFromParent();
       return g;
@@ -82,9 +102,9 @@ function build(type: Enemy['type'], id: number) {
   let armR = new THREE.Group();
   head.name = 'head';
   jaw.name = 'jaw';
-  const skin = std(civ ? [0xd9a57f, 0x9a6844, 0xe0b792][id % 3] : boss ? 0x6a6a5c : SKIN[id % SKIN.length]);
-  const cloth = std(civ ? [0xe8e2cf, 0xe9c25a, 0x8fc4d6][id % 3] : boss ? 0x1d2023 : CLOTH[id % CLOTH.length]);
-  const pants = std(civ ? 0x3c4a66 : boss ? 0x15171a : [0x2a2c30, 0x3a3226, 0x26302c][id % 3]);
+  const skin = worn(civ ? [0xd9a57f, 0x9a6844, 0xe0b792][id % 3] : boss ? 0x6a6a5c : SKIN[id % SKIN.length], 'skin', civ ? 0.25 : 1);
+  const cloth = worn(civ ? [0xe8e2cf, 0xe9c25a, 0x8fc4d6][id % 3] : boss ? 0x1d2023 : CLOTH[id % CLOTH.length], 'cloth', civ ? 0.3 : 1);
+  const pants = worn(civ ? 0x3c4a66 : boss ? 0x15171a : [0x2a2c30, 0x3a3226, 0x26302c][id % 3], 'cloth', civ ? 0.3 : 1);
   const part = (parent: THREE.Object3D, g: THREE.BufferGeometry, m: THREE.Material, x: number, y: number, z: number, hit: 'head' | 'body' = 'body') => {
     const o = new THREE.Mesh(g, m);
     o.position.set(x, y, z);
@@ -201,7 +221,7 @@ export class Actor {
     this.root.updateWorldMatrix(false, true);
     const size = (angry ? 0.36 : 0.19) * (boss ? 1.8 : 1);
     for (const s of [-1, 1]) halos.add(this.head.localToWorld(AT.set(s * 0.058, 0.15, 0.17)), size, size, angry ? 0xe02a10 : 0x8c5e18, 0, k);
-    if (boss) halos.add(this.head.localToWorld(AT.set(0, 0.13, 0)), 1.7, 1.7, 0x8a4214, 1, k);
+    if (boss) halos.add(this.head.localToWorld(AT.set(0, 0.13, 0)), 1.7, 1.7, 0x54280c, 1, k);
   }
 
   update(dt: number, time: number, cam: THREE.Vector3) {

@@ -1,11 +1,15 @@
 import * as THREE from 'three';
-import { rnd } from './textures';
+import { random } from './scatter';
 
-type Name = 'limestone' | 'oak' | 'steel' | 'dirt';
+const rnd = random(7);
+
+type Name = 'limestone' | 'oak' | 'steel' | 'dirt' | 'headstone' | 'damask' | 'grass';
+/** Surfaces with the same dull finish all over, which need no roughness map. */
+const EVEN = new Set<Name>(['headstone', 'grass']);
 const loader = new THREE.TextureLoader();
 const cache = new Map<string, THREE.Texture>();
 
-function load(file: string, color = false) {
+export function load(file: string, color = false) {
   let t = cache.get(file);
   if (!t) {
     t = loader.load(new URL(`textures/${file}.webp`, document.baseURI).href);
@@ -23,7 +27,7 @@ function load(file: string, color = false) {
  */
 export function surface(name: Name, tile: number, tint = 0xffffff, o: THREE.MeshStandardMaterialParameters = {}) {
   const m = new THREE.MeshStandardMaterial({
-    map: load(`${name}_color`, true), normalMap: load(`${name}_normal`), roughnessMap: load(`${name}_rough`), color: tint, ...o,
+    map: load(`${name}_color`, true), normalMap: load(`${name}_normal`), ...(EVEN.has(name) ? { roughness: 0.93 } : { roughnessMap: load(`${name}_rough`) }), color: tint, ...o,
   });
   m.userData.tile = tile;
   return m;

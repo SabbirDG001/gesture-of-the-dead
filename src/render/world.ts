@@ -4,9 +4,10 @@ import type { Glow } from './atmosphere';
 import { buildContact } from './contact';
 import { buildProps } from './props';
 import { mapByPosition, raggedEdges, surface } from './surfaces';
-import { earth, rnd, wallpaper } from './textures';
+import { random } from './scatter';
 
 const DOOR_H = 3;
+const rnd = random(21);
 const mat = (color: number, o: THREE.MeshStandardMaterialParameters = {}) =>
   new THREE.MeshStandardMaterial({ color, roughness: 0.9, flatShading: true, ...o });
 const WOOD = surface('oak', 2.4, 0x74685a), DARK = mat(0x17110d), IRON = surface('steel', 1.3, 0xc8d0d4, { metalness: 0.3 }), PIER = surface('limestone', 2.6, 0xaeb4b8), GRAVE = mat(0x5a6062);
@@ -50,12 +51,12 @@ export function buildWorld(): World {
     for (const k of [-0.5, 0, 0.5]) box(0.08, 0.07, w, DARK, x - s * 0.04, y + k * h, z);
   };
 
-  const paper = (...a: Parameters<typeof wallpaper>) => () => new THREE.MeshStandardMaterial({ map: wallpaper(...a), roughness: 0.95 });
+  const paper = (tint: number) => () => surface('damask', 1.7, tint);
   const looks: Record<string, { wall: () => THREE.MeshStandardMaterial; floor: number; trim: boolean }> = {
-    foyer: { wall: paper('#4d2020', '#693030', 5, 2), floor: 0xc09a80, trim: true },
-    corridor: { wall: paper('#2c3a35', '#3f5249', 9, 1.5), floor: 0x9c8472, trim: true },
-    dining: { wall: paper('#3b2e1c', '#5a4728', 5, 2), floor: 0xb08a70, trim: true },
-    library: { wall: paper('#22303c', '#334757', 5, 2), floor: 0x8e7468, trim: true },
+    foyer: { wall: paper(0x9a4442), floor: 0xc09a80, trim: true },
+    corridor: { wall: paper(0x5f7a6c), floor: 0x9c8472, trim: true },
+    dining: { wall: paper(0x86693c), floor: 0xb08a70, trim: true },
+    library: { wall: paper(0x4c6a82), floor: 0x8e7468, trim: true },
     chapel: { wall: () => surface('limestone', 3, 0xa6aab4), floor: 0x7c808a, trim: false },
   };
 
@@ -98,7 +99,7 @@ export function buildWorld(): World {
   }
 
   // Grounds
-  const ground = add(new THREE.PlaneGeometry(80, 60), new THREE.MeshStandardMaterial({ map: earth(14, 10), roughness: 1 }), 0, 0, 30);
+  const ground = add(new THREE.PlaneGeometry(80, 60), surface('grass', 2.8, 0xb4bcae), 0, 0, 30);
   ground.rotation.x = -Math.PI / 2;
   const path = add(new THREE.PlaneGeometry(2.4, 24), surface('dirt', 2.4, 0xd8d4cc, { alphaMap: raggedEdges(), transparent: true }), 0, 0.02, 12);
   path.castShadow = false;

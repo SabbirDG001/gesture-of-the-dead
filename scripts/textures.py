@@ -1,13 +1,15 @@
 """Bakes the game's surface textures into public/textures. Needs numpy and Pillow.
 
-    python3 scripts/textures.py
+    python3 scripts/textures.py            # everything
+    python3 scripts/textures.py grass      # only the named ones
 
 Every operation wraps around the edges, so the results tile without seams.
-Each surface gives <name>_color, <name>_normal (OpenGL) and <name>_rough.
+Each surface gives <name>_color, <name>_normal (OpenGL) and, unless its finish is even, <name>_rough.
 """
+import sys
 from pathlib import Path
 import numpy as np
-from PIL import Image
+from PIL import Image, ImageDraw, ImageFont
 
 N = 1024
 OUT = Path(__file__).resolve().parent.parent / 'public' / 'textures'
@@ -53,16 +55,17 @@ def stamp(rng, count, size, paint):
         paint(np.ix_(ys % N, xs % N), dx, dy)
 
 
-def save(name, color, height, rough, bump):
+def save(name, color, height, rough, bump, size=N):
     dx = (np.roll(height, -1, 1) - np.roll(height, 1, 1)) * bump
     dy = (np.roll(height, 1, 0) - np.roll(height, -1, 0)) * bump
     n = np.stack([-dx, -dy, np.ones_like(dx)], -1)
     n /= np.linalg.norm(n, axis=-1, keepdims=True)
     OUT.mkdir(parents=True, exist_ok=True)
-    img = lambda a: Image.fromarray((np.clip(a, 0, 1) * 255 + 0.5).astype(np.uint8))
+    img = lambda a, px=size: Image.fromarray((np.clip(a, 0, 1) * 255 + 0.5).astype(np.uint8)).resize((px, px), Image.BOX)
     img(color).save(OUT / f'{name}_color.webp', quality=82, method=6)
     img(n * 0.5 + 0.5).save(OUT / f'{name}_normal.webp', quality=76, method=6)
-    img(np.repeat(np.clip(rough, 0.04, 1)[..., None], 3, -1)).save(OUT / f'{name}_rough.webp', quality=70, method=6)
+    if rough is not None:
+        img(np.repeat(np.clip(rough, 0.04, 1)[..., None], 3, -1)).save(OUT / f'{name}_rough.webp', quality=70, method=6)
 
 
 def limestone():
@@ -200,8 +203,181 @@ def dirt():
     save('dirt', c, height, rough, 4)
 
 
+def headstone():
+    """Four carved gravestone faces in a 2 x 2 sheet: weathered granite, lichen, moss at the foot."""
+    rng = np.random.default_rng(55)
+    font = Path(__file__).resolve().parent.parent / 'node_modules/@fontsource/grenze-gotisch/files/grenze-gotisch-latin-700-normal.woff2'
+    H = N // 2  # one face: 1 m wide, 1.25 m tall, slab from x 0.16 to 0.84 and y 0.1 to 1.24
+    px = lambda x, y: (x * H, H - y / 1.25 * H)
+    sheet = Image.new('L', (N, N))
+
+    def face(i, draw):
+        im = Image.new('L', (H, H))
+        d = ImageDraw.Draw(im)
+        rim = [px(0.5 + 0.29 * np.cos(a), 0.9 + 0.29 * np.sin(a)) for a in np.linspace(0, np.pi, 40)]
+        d.line([px(0.79, 0.3), *rim, px(0.21, 0.3), px(0.79, 0.3)], fill=255, width=5, joint='curve')
+        draw(d)
+        sheet.paste(im, (i % 2 * H, i // 2 * H))
+
+    def text(d, y, words, size):
+        d.text(px(0.5, y), words, fill=255, font=ImageFont.truetype(str(font), size), anchor='mm')
+
+    def rules(d, *ys):
+        for y in ys:
+            w = rng.uniform(0.1, 0.17)
+            d.line([px(0.5 - w, y), px(0.5 + w, y)], fill=200, width=5)
+
+    def cross(d):
+        d.rectangle([*px(0.465, 1.08), *px(0.535, 0.56)], fill=255)
+        d.rectangle([*px(0.35, 0.94), *px(0.65, 0.865)], fill=255)
+        rules(d, 0.48, 0.41)
+
+    def skull(d):
+        d.ellipse([*px(0.37, 1.09), *px(0.63, 0.8)], fill=255)
+        d.rectangle([*px(0.43, 0.85), *px(0.57, 0.74)], fill=255)
+        for x in (0.445, 0.555):
+            d.ellipse([*px(x - 0.036, 0.955), *px(x + 0.036, 0.87)], fill=0)
+        d.polygon([px(0.5, 0.875), px(0.48, 0.835), px(0.52, 0.835)], fill=0)
+        for x in (0.465, 0.5, 0.535):
+            d.line([px(x, 0.8), px(x, 0.74)], fill=0, width=3)
+        for s in (-1, 1):
+            d.line([px(0.5 - s * 0.17, 0.69), px(0.5 + s * 0.17, 0.56)], fill=255, width=15)
+        rules(d, 0.47, 0.4)
+
+    face(0, cross)
+    face(1, lambda d: (text(d, 0.9, 'R.I.P.', 118), rules(d, 0.72, 0.64, 0.56, 0.44)))
+    face(2, skull)
+    face(3, lambda d: (text(d, 0.95, 'Rest', 108), text(d, 0.74, 'Uneasy', 82), rules(d, 0.55, 0.46)))
+    big, mid, fine = noise(rng, 5), noise(rng, 26, 1.1), noise(rng, 150, 0.5)
+    worn = step(-1.6, 0.4, big + 0.5 * mid)
+    cut = blur(np.asarray(sheet, float) / 255, 1.3) * (0.35 + 0.65 * worn)
+    y = (1 - (V * 2) % 1) * 1.25  # metres above the ground
+    lichen = step(1.0, 1.35, noise(rng, 16, 1.1) + 0.25 * fine)
+    moss = np.clip(1 - y / (0.34 + 0.12 * big), 0, 1) * step(-0.8, 0.5, mid)
+    c = mix(solid(rgb(150, 152, 148)), rgb(118, 122, 122), step(-1.2, 1.2, mid)) * (1 + 0.09 * fine)[..., None]
+    runs = step(0.6, 2, noise(rng, 14, 1, 12))
+    c = c * (1 - 0.25 * runs)[..., None] * (1 - 0.6 * cut)[..., None]
+    c = mix(c, rgb(158, 160, 122), 0.55 * lichen)
+    c = mix(c, rgb(66, 82, 44), 0.85 * moss)
+    chip = step(1.9, 2.3, noise(rng, 30, 0.9))
+    height = 0.1 * mid + 0.05 * fine - 1.1 * cut + 0.12 * lichen + 0.2 * moss - 0.4 * chip
+    save('headstone', c, height, None, 5)
+
+
+def damask():
+    """Old damask wallpaper in greys, tinted per room: satin print, pasted seams, damp stains, scuffs."""
+    rng = np.random.default_rng(66)
+    wob = 0.0012 * noise(rng, 12, 1.2)
+    ink = np.zeros((N, N))
+
+    def leaf(x, y, cx, cy, length, width, turn, bend=0.0):
+        for s in (-1, 1):  # mirrored left and right
+            dx, dy = s * x - cx, y - cy
+            a, b = dx * np.sin(turn) + dy * np.cos(turn), dx * np.cos(turn) - dy * np.sin(turn)
+            t = np.clip(a / length, 0, 1)
+            gap = width * np.sin(np.pi * t ** 0.75) - np.abs(b - bend * t * t)
+            on = step(-0.0012, 0.0012, gap) * (a > 0) * (a < length)
+            vein = step(0.0008, 0.0022, np.abs(b - bend * t * t)) if width > 0.016 else 1
+            ink[:] = np.maximum(ink, on * vein)
+
+    for col, drop in ((0.25, 0.25), (0.75, 0.0)):  # half-drop repeat
+        x = (U + wob - col + 0.5) % 1 - 0.5
+        y = ((drop - V + wob) % 0.5 + 0.25) % 0.5 - 0.25  # up is positive
+        near = np.abs(x) < 0.25 + 0.13
+        x = np.where(near, x, 9)
+        edge = 0.25 + 0.115 * np.cos(4 * np.pi * y)
+        for off, w in ((0, 0.0065), (-0.02, 0.0022)):
+            ink[:] = np.maximum(ink, 1 - step(w - 0.001, w + 0.001, np.abs(np.abs(x) - edge - off)))
+        # A pomegranate: ringed bulb with a small crown, cradled by two pairs of curling leaves on a stem.
+        bulb = np.hypot(x / 0.062, (y - 0.01) / 0.08)
+        ink[:] = np.maximum(ink, np.maximum(step(0.86, 0.9, bulb) - step(1.0, 1.04, bulb), 1 - step(0.62, 0.66, bulb)))
+        lattice = np.minimum(np.abs(((x + y) * 34) % 1 - 0.5), np.abs(((x - y) * 34) % 1 - 0.5))
+        ink[:] = np.where(bulb < 0.6, np.minimum(ink, step(0.05, 0.1, lattice)), ink)
+        leaf(x, y, 0, 0.092, 0.075, 0.013, 0)
+        leaf(x, y, 0.012, 0.088, 0.07, 0.01, 0.55, 0.018)
+        leaf(x, y, 0.0, -0.15, 0.23, 0.02, 0.75, -0.095)
+        leaf(x, y, 0.0, -0.17, 0.2, 0.019, 1.15, -0.02)
+        leaf(x, y, 0.0, -0.15, 0.1, 0.012, 1.9, 0.05)
+        ink[:] = np.maximum(ink, (1 - step(0.003, 0.0045, np.abs(x))) * (y < -0.07) * (y > -0.21))
+    big, mid, fine = noise(rng, 2), noise(rng, 14, 1.2), noise(rng, 120, 0.5)
+    rubbed = step(0.9, 1.9, noise(rng, 7) + 0.4 * fine)
+    ink = ink * (1 - 0.65 * rubbed)
+    seam = 1 - step(0.0008, 0.003, np.minimum(np.abs(U - 0.5), np.minimum(U, 1 - U)))
+    stain = big + 0.35 * mid
+    ring = np.exp(-((stain - 0.9) / 0.05) ** 2)
+    damp = step(0.9, 1.1, stain)
+    crease = step(2.2, 3, np.abs(noise(rng, 20, 0.9, 5)))
+    c = mix(solid(rgb(150, 150, 150)), rgb(226, 222, 212), ink)
+    c = c * (1 + 0.05 * mid + 0.035 * fine)[..., None]
+    c = mix(c, c * rgb(214, 186, 140), np.clip(0.3 * damp + 0.45 * ring, 0, 1))
+    c = c * (1 - 0.45 * seam - 0.25 * crease)[..., None]
+    height = 0.35 * ink + 0.05 * fine + 0.12 * mid - 0.5 * seam + 0.4 * crease
+    save('damask', c, height, 0.92 - 0.34 * ink + 0.04 * fine - 0.12 * damp, 1.7, 512)
+
+
+def grass():
+    """Trodden winter grass: blades in every direction over dark soil, with fallen leaves."""
+    rng = np.random.default_rng(77)
+    big, mid, fine = noise(rng, 3), noise(rng, 14, 1.2), noise(rng, 90, 0.6)
+    c = mix(solid(rgb(58, 52, 36)), rgb(38, 38, 26), step(-1, 1, mid)) * (1 + 0.1 * fine)[..., None]
+    height = 0.1 * mid + 0.06 * fine
+    kinds = [rgb(82, 96, 50), rgb(62, 78, 42), rgb(104, 102, 60), rgb(124, 112, 70), rgb(48, 64, 38)]
+    count = 11000
+
+    def blade(at, dx, dy):
+        k = blade.n / count  # later blades lie on top, lighter and higher
+        blade.n += 1
+        if rng.random() > 0.55 + 0.35 * big[at][20, 20]:
+            return
+        t, half, arc = rng.uniform(0, 2 * np.pi), rng.uniform(9, 19), rng.uniform(-0.02, 0.02)
+        a, b = dx * np.cos(t) + dy * np.sin(t), dy * np.cos(t) - dx * np.sin(t)
+        along = np.clip((a + half) / (2 * half), 0, 1)
+        m = (1 - step(0, 1.1, np.abs(b - arc * a * a) - 2.1 * (1 - along))) * (np.abs(a) < half)
+        c[at] = mix(c[at], kinds[rng.integers(5)] * (0.45 + 0.6 * k) * rng.uniform(0.8, 1.2), m * (0.5 + 0.5 * along))
+        height[at] = height[at] * (1 - m) + m * (0.2 + 0.9 * k + 0.25 * along)
+
+    def leaf(at, dx, dy):
+        t, size = rng.uniform(0, 2 * np.pi), rng.uniform(9, 16)
+        a, b = (dx * np.cos(t) + dy * np.sin(t)) / size, (dy * np.cos(t) - dx * np.sin(t)) / size
+        m = 1 - step(-0.05, 0.05, np.abs(b) - 0.5 * (1 - a * a) * (np.abs(a) < 1) * (1 + 0.15 * np.sin(14 * a)) + 0.02)
+        rib = 1 - step(0.02, 0.07, np.abs(b))
+        c[at] = mix(c[at], rgb(118, 76, 40) * rng.uniform(0.55, 1.15), m)
+        c[at] = c[at] * (1 - 0.3 * rib * m)[..., None]
+        height[at] = height[at] * (1 - m) + m * (1.15 + 0.5 * np.abs(b))
+
+    blade.n = 0
+    stamp(rng, count, 20, blade)
+    stamp(rng, 70, 18, leaf)
+    c = c * (1 + 0.1 * step(-1, 1, big) - 0.05)[..., None]
+    save('grass', c, height, None, 2.2)
+
+
+def wear():
+    """Color multipliers for the figures (mid grey changes nothing): worn cloth above, dead skin below."""
+    rng = np.random.default_rng(88)
+    big, mid, fine = noise(rng, 3), noise(rng, 14, 1.2), noise(rng, 90, 0.6)
+    weave = np.sin(2 * np.pi * U * 128) * 0.5 + np.sin(2 * np.pi * V * 128 + np.pi * np.floor(U * 128)) * 0.5
+    fold = noise(rng, 5, 1.8, 4)
+    cloth = solid(0.5 * np.ones(3)) * (1 + 0.1 * weave + 0.13 * fold + 0.08 * mid)[..., None]
+    cloth = mix(cloth, rgb(70, 54, 36), 0.7 * step(0.7, 1.9, big + 0.5 * mid))
+    cloth = mix(cloth, rgb(84, 18, 14), 0.8 * step(1.5, 1.8, noise(rng, 4, 2.6)))
+    cloth = mix(cloth, rgb(22, 20, 18), step(2.1, 2.2, noise(rng, 7, 2.4)))  # holes
+    skin = solid(0.5 * np.ones(3)) * (1 + 0.1 * mid + 0.07 * fine)[..., None]
+    skin = mix(skin, rgb(92, 78, 104), 0.5 * step(0.4, 1.7, noise(rng, 5)))
+    vein = np.exp(-(noise(rng, 5, 2) / 0.05) ** 2) * step(-0.3, 0.8, noise(rng, 4))
+    skin = mix(skin, rgb(58, 74, 78), 0.55 * vein)
+    skin = mix(skin, rgb(96, 30, 24), 0.8 * step(1.9, 2.1, noise(rng, 7, 2.4)))
+    half = lambda a: Image.fromarray((np.clip(a, 0, 1) * 255 + 0.5).astype(np.uint8)).resize((512, 512), Image.BOX)
+    out = Image.new('RGB', (512, 1024))
+    out.paste(half(cloth), (0, 0))
+    out.paste(half(skin), (0, 512))
+    out.save(OUT / 'wear.webp', quality=78, method=6)
+
+
 if __name__ == '__main__':
-    for make in (limestone, oak, steel, dirt):
-        make()
+    ALL = (limestone, oak, steel, dirt, headstone, damask, grass, wear)
+    for make in ALL:
+        if len(sys.argv) < 2 or make.__name__ in sys.argv[1:]:
+            make()
     for f in sorted(OUT.iterdir()):
         print(f'{f.name:24} {f.stat().st_size // 1024} KB')

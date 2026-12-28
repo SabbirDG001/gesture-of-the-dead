@@ -34,7 +34,7 @@ any https host (browsers only allow the camera over https or on localhost).
 - `src/game`: rules, enemies and the level (`level.ts` lists every fight)
 - `src/render`: the mansion, enemies and effects
 - `src/render/scatter.ts`: seed, density, drift, size and tint of the trees and gravestones
-- `scripts/textures.py`: bakes the limestone, oak, steel and dirt textures in `public/textures`
+- `scripts/textures.py`: bakes the limestone, oak, steel, dirt, gravestone, wallpaper, grass and clothing textures in `public/textures`
 - `docs/superpowers`: design and plan
 
 Built with Three.js and MediaPipe Hand Landmarker (Apache 2.0).
