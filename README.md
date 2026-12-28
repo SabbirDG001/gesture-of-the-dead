@@ -2,6 +2,8 @@
 
 A rail shooter in your browser, in the spirit of the arcade light-gun classics. Your webcam-tracked hand is the gun.
 
+**Play it: https://sabbirahamadsiam.dpdns.org/gesture-of-the-dead/**
+
 ## How to play
 
 | | Hand | Mouse |
